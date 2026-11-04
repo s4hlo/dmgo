@@ -91,14 +91,139 @@ main {
   min-height: 0;
 }
 
-.editor {
-  position: relative;
+.side {
+  display: flex;
+  flex-direction: column;
   width: 38%;
   min-width: 280px;
   resize: horizontal;
   overflow: hidden;
   border-right: 1px solid var(--border);
   background: var(--panel);
+}
+
+.editor {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 6px 8px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  flex-shrink: 0;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-selected='true'] {
+  border-color: var(--border);
+  background: var(--bg);
+  color: var(--text);
+  margin-bottom: -1px;
+}
+
+.tab-name {
+  padding: 0 4px;
+}
+
+.tab-input {
+  font: inherit;
+  padding: 2px 4px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  outline: none;
+}
+
+.tab-btn,
+.tab-add {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.tab-btn:hover,
+.tab-add:hover {
+  background: var(--border);
+}
+
+.tab-btn[aria-pressed='false'] {
+  opacity: 0.5;
+}
+
+.tab-btn svg path,
+.tab-btn svg circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tab-add {
+  align-self: center;
+  margin-left: 4px;
+  color: var(--muted);
+}
+
+.bank-frame rect {
+  fill: var(--panel);
+  fill-opacity: 0.45;
+  stroke: var(--muted);
+  stroke-opacity: 0.55;
+  stroke-width: 1.5;
+  cursor: move;
+}
+
+.bank-frame line {
+  stroke: var(--muted);
+  stroke-opacity: 0.3;
+  pointer-events: none;
+}
+
+.bank-frame text {
+  fill: var(--text);
+  font: 700 14px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  pointer-events: none;
+}
+
+.bank-frame .bank-empty {
+  fill: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
 }
 
 /* O <pre> e o textarea precisam ter exatamente a mesma métrica de texto. */

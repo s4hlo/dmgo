@@ -201,3 +201,42 @@ const PALETTE = ['#3b6fd8', '#2f9e6e', '#8b5cf6', '#d9822b', '#d94c7a', '#0e9fb0
 export function schemaColor(schemas, schema) {
   return PALETTE[schemas.indexOf(schema) % PALETTE.length]
 }
+
+// Moldura de cada banco no canvas: margem interna, altura do rótulo com o nome
+// e distância entre bancos posicionados automaticamente.
+export const BANK_PAD = 24
+export const BANK_LABEL = 30
+export const BANK_GAP = 80
+const EMPTY_BANK = { width: 260, height: 90 }
+
+// Layout completo de um banco, em coordenadas relativas à origem dele:
+// posição de cada tabela, caixas dos grupos de schema e a moldura do banco.
+export function bankLayout(schema, groupList, positions) {
+  const grouped = new Set(groupList)
+  const schemas = [...new Set(schema.tables.map(schemaOf).filter((s) => s !== null))]
+  const auto = autoLayout(schema.tables, schema.refs, grouped)
+  const layout = new Map()
+  for (const t of schema.tables) {
+    const k = key(t.name)
+    layout.set(k, { table: t, ...(positions[k] ?? auto[k]), ...tableSize(t) })
+  }
+  const groups = groupBoxes(layout, grouped)
+
+  const items = [...layout.values(), ...groups]
+  let box
+  if (items.length === 0) {
+    box = { x: 0, y: 0, ...EMPTY_BANK }
+  } else {
+    const x1 = Math.min(...items.map((l) => l.x))
+    const y1 = Math.min(...items.map((l) => l.y))
+    const x2 = Math.max(...items.map((l) => l.x + l.width))
+    const y2 = Math.max(...items.map((l) => l.y + l.height))
+    box = {
+      x: x1 - BANK_PAD,
+      y: y1 - BANK_PAD - BANK_LABEL,
+      width: x2 - x1 + BANK_PAD * 2,
+      height: y2 - y1 + BANK_PAD * 2 + BANK_LABEL,
+    }
+  }
+  return { schemas, grouped, layout, groups, box }
+}

@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Diagram from './Diagram.jsx'
 import Editor from './Editor.jsx'
+import Tabs from './Tabs.jsx'
 import { schemaColor, schemaOf } from './layout.js'
 import { parseSQL } from './parser.js'
 import './App.css'
+
 
 const SAMPLE = `-- Escreva seu DDL aqui. O diagrama atualiza enquanto você digita.
 
@@ -58,6 +60,7 @@ CREATE TABLE blog.post_tags (
 );
 `
 
+
 function load(name, fallback) {
   try {
     const v = localStorage.getItem(`dmgo:${name}`)
@@ -75,36 +78,129 @@ function save(name, value) {
   }
 }
 
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+
+// "Banco N" com o menor N livre.
+function nextName(banks) {
+  const names = new Set(banks.map((b) => b.name))
+  let n = 1
+  while (names.has(`Banco ${n}`)) n++
+  return `Banco ${n}`
+}
+
+const newBank = (banks) => ({
+  id: newId(),
+  name: nextName(banks),
+  sql: '',
+  visible: true,
+  positions: {},
+  groups: [],
+  offset: null, // posicionado pelo Diagram quando aparecer
+})
+
+// Bancos salvos; na primeira vez, o SQL antigo (chaves sql/positions/groups) vira o "Banco 1".
+function initialBanks() {
+  const saved = load('banks', null)
+  if (Array.isArray(saved) && saved.length) return saved
+  return [
+    {
+      id: newId(),
+      name: 'Banco 1',
+      sql: load('sql', SAMPLE),
+      visible: true,
+      positions: load('positions', {}),
+      groups: load('groups', []),
+      offset: { x: 0, y: 0 },
+    },
+  ]
+}
+
+// Cache do parse por texto: mover tabelas não reparseia nenhum banco.
+const parsed = new Map()
+function parse(sql) {
+  let schema = parsed.get(sql)
+  if (!schema) {
+    schema = parseSQL(sql)
+    parsed.set(sql, schema)
+    if (parsed.size > 50) parsed.delete(parsed.keys().next().value)
+  }
+  return schema
+}
+
 export default function App() {
-  const [sql, setSql] = useState(() => load('sql', SAMPLE))
-  const [positions, setPositions] = useState(() => load('positions', {}))
-  const [groupedList, setGroupedList] = useState(() => load('groups', []))
+  const [banks, setBanks] = useState(initialBanks)
+  const [activeId, setActiveId] = useState(() => load('activeId', null))
   const [schemaColors, setSchemaColors] = useState(() => load('schemaColors', false))
 
-  const schema = useMemo(() => parseSQL(sql), [sql])
+  const active = banks.find((b) => b.id === activeId) ?? banks[0]
+  const schema = parse(active.sql)
   const schemas = useMemo(
     () => [...new Set(schema.tables.map(schemaOf).filter((s) => s !== null))],
     [schema],
   )
-  const grouped = useMemo(() => new Set(groupedList), [groupedList])
+  const grouped = new Set(active.groups)
 
-  useEffect(() => save('sql', sql), [sql])
-  useEffect(() => save('positions', positions), [positions])
-  useEffect(() => save('groups', groupedList), [groupedList])
+  const visible = useMemo(
+    () => banks.filter((b) => b.visible).map((b) => ({ ...b, schema: parse(b.sql) })),
+    [banks],
+  )
+
+  useEffect(() => save('banks', banks), [banks])
+  useEffect(() => save('activeId', active.id), [active.id])
   useEffect(() => save('schemaColors', schemaColors), [schemaColors])
 
-  // Agrupar/desagrupar muda o layout, então as tabelas são reorganizadas.
-  const toggleGroup = (s) => {
-    setGroupedList((list) => (list.includes(s) ? list.filter((x) => x !== s) : [...list, s]))
-    setPositions({})
+  const update = (id, fn) => setBanks((bs) => bs.map((b) => (b.id === id ? { ...b, ...fn(b) } : b)))
+  const updateActive = (fn) => update(active.id, fn)
+
+  // Agrupar/desagrupar muda o layout, então as tabelas do banco são reorganizadas.
+  const toggleGroup = (s) =>
+    updateActive((b) => ({
+      groups: b.groups.includes(s) ? b.groups.filter((x) => x !== s) : [...b.groups, s],
+      positions: {},
+    }))
+
+  const addBank = () => {
+    const bank = newBank(banks)
+    setBanks([...banks, bank])
+    setActiveId(bank.id)
   }
+
+  const closeBank = (id) => {
+    const i = banks.findIndex((b) => b.id === id)
+    const bank = banks[i]
+    if (bank.sql.trim() && !window.confirm(`Fechar "${bank.name}"? O SQL dele será perdido.`)) return
+    const rest = banks.filter((b) => b.id !== id)
+    if (rest.length === 0) {
+      const fresh = newBank([])
+      setBanks([fresh])
+      setActiveId(fresh.id)
+      return
+    }
+    setBanks(rest)
+    if (id === active.id) setActiveId((rest[i] ?? rest[i - 1]).id)
+  }
+
+  const onMove = useCallback(
+    (id, updates) =>
+      setBanks((bs) => bs.map((b) => (b.id === id ? { ...b, positions: { ...b.positions, ...updates } } : b))),
+    [],
+  )
+  const onMoveBank = useCallback(
+    (id, offset) => setBanks((bs) => bs.map((b) => (b.id === id ? { ...b, offset } : b))),
+    [],
+  )
+  const onPlace = useCallback(
+    (offsets) => setBanks((bs) => bs.map((b) => (offsets[b.id] ? { ...b, offset: offsets[b.id] } : b))),
+    [],
+  )
 
   const onKeyDown = (e) => {
     if (e.key !== 'Tab') return
     e.preventDefault()
     const el = e.target
     const { selectionStart: s, selectionEnd: end } = el
-    setSql(sql.slice(0, s) + '  ' + sql.slice(end))
+    const sql = active.sql
+    updateActive(() => ({ sql: sql.slice(0, s) + '  ' + sql.slice(end) }))
     requestAnimationFrame(() => el.setSelectionRange(s + 2, s + 2))
   }
 
@@ -113,20 +209,18 @@ export default function App() {
       <header>
         <h1>dmgo</h1>
         <span className="stats">
-          {schema.tables.length} tabela{schema.tables.length === 1 ? '' : 's'} ·{' '}
+          {active.name}: {schema.tables.length} tabela{schema.tables.length === 1 ? '' : 's'} ·{' '}
           {schema.refs.length} relaç{schema.refs.length === 1 ? 'ão' : 'ões'}
         </span>
-        {schemas.length > 0 && (
-          <button
-            type="button"
-            className="toggle"
-            aria-pressed={schemaColors}
-            title="Colorir as tabelas pelo schema"
-            onClick={() => setSchemaColors((v) => !v)}
-          >
-            Cores por schema
-          </button>
-        )}
+        <button
+          type="button"
+          className="toggle"
+          aria-pressed={schemaColors}
+          title="Colorir as tabelas pelo schema"
+          onClick={() => setSchemaColors((v) => !v)}
+        >
+          Cores por schema
+        </button>
         {schemas.length > 0 && (
           <div className="groups" role="group" aria-label="Agrupar por schema">
             <span>Agrupar:</span>
@@ -144,28 +238,37 @@ export default function App() {
             ))}
           </div>
         )}
-        <button
-          type="button"
-          onClick={() => {
-            setSql(SAMPLE)
-            setPositions({})
-          }}
-        >
+        <button type="button" onClick={() => updateActive(() => ({ sql: SAMPLE, positions: {} }))}>
           Exemplo
         </button>
-        <button type="button" onClick={() => setPositions({})}>
+        <button type="button" onClick={() => updateActive(() => ({ positions: {} }))}>
           Organizar
         </button>
       </header>
       <main>
-        <Editor value={sql} onChange={(e) => setSql(e.target.value)} onKeyDown={onKeyDown} />
+        <div className="side">
+          <Tabs
+            banks={banks}
+            activeId={active.id}
+            onSelect={setActiveId}
+            onToggle={(id) => update(id, (b) => ({ visible: !b.visible }))}
+            onRename={(id, name) => update(id, () => ({ name }))}
+            onClose={closeBank}
+            onAdd={addBank}
+          />
+          <Editor
+            key={active.id}
+            value={active.sql}
+            onChange={(e) => updateActive(() => ({ sql: e.target.value }))}
+            onKeyDown={onKeyDown}
+          />
+        </div>
         <Diagram
-          schema={schema}
-          schemas={schemas}
-          grouped={grouped}
+          banks={visible}
           schemaColors={schemaColors}
-          positions={positions}
-          onMove={(updates) => setPositions((p) => ({ ...p, ...updates }))}
+          onMove={onMove}
+          onMoveBank={onMoveBank}
+          onPlace={onPlace}
         />
       </main>
     </div>

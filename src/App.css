@@ -189,11 +189,34 @@ main {
   fill: var(--bg);
 }
 
+.edge path.edge-hit {
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
 .edge.active path,
 .edge.active line,
 .edge.active circle {
   stroke: var(--accent);
   stroke-width: 2;
+}
+
+.edge.active path.edge-hit {
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.col-hl {
+  fill: var(--accent);
+  fill-opacity: 0.14;
+}
+
+.linked .col-name,
+.linked .col-type {
+  fill: var(--accent);
+  font-weight: 700;
 }
 
 .empty {

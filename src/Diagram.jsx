@@ -114,6 +114,7 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
   const drag = useRef(null)
   const [view, setView] = useState({ x: 0, y: 0, k: 1 })
   const [hover, setHover] = useState(null)
+  const [hoverEdge, setHoverEdge] = useState(null)
 
   const layout = useMemo(() => {
     const auto = autoLayout(schema.tables, schema.refs, grouped)
@@ -217,7 +218,7 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
       b = { x: to.x + to.width, y: ty, dir: 1 }
     }
     const active =
-      hover && (hover === key(r.from.table) || hover === key(r.to.table))
+      hoverEdge === i || (hover && (hover === key(r.from.table) || hover === key(r.to.table)))
     const fromCol = from.table.columns[fi]
     const singlePk = fromCol.pk && from.table.columns.filter((c) => c.pk).length === 1
     return [
@@ -238,6 +239,16 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
       },
     ]
   })
+
+  // Conexão sob o mouse: destaca as duas colunas ligadas por ela.
+  const hovered = hoverEdge !== null ? schema.refs[hoverEdge] : null
+  const linked = new Set(
+    hovered ? [`${key(hovered.from.table)}.${hovered.from.column}`, `${key(hovered.to.table)}.${hovered.to.column}`] : [],
+  )
+  const linkedTables = new Set(hovered ? [key(hovered.from.table), key(hovered.to.table)] : [])
+
+  // A conexão destacada é desenhada por último, por cima das outras.
+  const ordered = [...edges.filter((e) => !e.active), ...edges.filter((e) => e.active)]
 
   return (
     <svg
@@ -277,8 +288,14 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
           </g>
         ))}
 
-        {edges.map(({ id, d, a, b, active, many, optional }) => (
-          <g key={id} className={`edge${active ? ' active' : ''}`}>
+        {ordered.map(({ id, d, a, b, active, many, optional }) => (
+          <g
+            key={id}
+            className={`edge${active ? ' active' : ''}`}
+            onPointerEnter={() => setHoverEdge(id)}
+            onPointerLeave={() => setHoverEdge(null)}
+          >
+            <path className="edge-hit" d={d} />
             <path d={d} />
             <EndMarker p={a} many={many} optional />
             <EndMarker p={b} many={false} optional={optional} />
@@ -288,7 +305,7 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
         {[...layout.entries()].map(([k, { table, x, y, width, height }]) => (
           <g
             key={k}
-            className={`table${hover === k ? ' active' : ''}`}
+            className={`table${hover === k || linkedTables.has(k) ? ' active' : ''}`}
             transform={`translate(${x} ${y})`}
             onPointerDown={(e) => onPointerDown(e, [k])}
             onPointerEnter={() => setHover(k)}
@@ -304,7 +321,14 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
               {table.name}
             </text>
             {table.columns.map((c, i) => (
-              <g key={c.name} transform={`translate(0 ${HEADER + i * ROW})`}>
+              <g
+                key={c.name}
+                className={linked.has(`${k}.${c.name}`) ? 'linked' : undefined}
+                transform={`translate(0 ${HEADER + i * ROW})`}
+              >
+                {linked.has(`${k}.${c.name}`) && (
+                  <rect className="col-hl" x={1} width={width - 2} height={ROW} />
+                )}
                 {i > 0 && <line className="row-sep" x1={0} x2={width} y1={0} y2={0} />}
                 {c.pk && c.fk ? (
                   <>

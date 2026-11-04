@@ -123,3 +123,36 @@ describe('DEFAULT, COMMENT e ADD COLUMN', () => {
     expect(s.refs).toEqual([{ from: { table: 't', column: 'x' }, to: { table: 'a', column: 'id' } }])
   })
 })
+
+describe('INDEX e ENUM', () => {
+  test('CREATE INDEX marca só a primeira coluna', () => {
+    const s = parseSQL(`
+      CREATE TABLE blog.posts (author_id INT, title TEXT);
+      CREATE INDEX ix ON blog.posts (author_id, title);
+    `)
+    expect(col(s, 'blog.posts', 'author_id').indexed).toBe(true)
+    expect(col(s, 'blog.posts', 'title').indexed).toBe(false)
+  })
+
+  test('CREATE UNIQUE INDEX sem nome marca indexed e unique', () => {
+    const s = parseSQL('CREATE TABLE t (email TEXT); CREATE UNIQUE INDEX ON t (email);')
+    expect(col(s, 't', 'email')).toMatchObject({ indexed: true, unique: true })
+  })
+
+  test('KEY dentro do CREATE TABLE', () => {
+    const s = parseSQL('CREATE TABLE t (a INT, b INT, KEY idx_a (a))')
+    expect(col(s, 't', 'a').indexed).toBe(true)
+    expect(col(s, 't', 'b').indexed).toBe(false)
+  })
+
+  test('CREATE TYPE ... AS ENUM liga os valores às colunas', () => {
+    const s = parseSQL(`
+      CREATE TYPE public.mood AS ENUM ('ok', 'sad');
+      CREATE TABLE t (m mood, n public.MOOD, o TEXT);
+    `)
+    expect(col(s, 't', 'm').enumValues).toEqual(['ok', 'sad'])
+    expect(col(s, 't', 'n').enumValues).toEqual(['ok', 'sad'])
+    expect(col(s, 't', 'o').enumValues).toBeNull()
+    expect(s.enums).toEqual([{ name: 'public.mood', values: ['ok', 'sad'] }])
+  })
+})

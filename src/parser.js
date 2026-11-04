@@ -219,6 +219,8 @@ function parseColumn(item, table) {
     notNull: /\bNOT\s+NULL\b/i.test(rest),
     unique: /\bUNIQUE\b/i.test(rest),
     default: defaultValue(rest),
+    indexed: false,
+    enumValues: null,
   }
   const inline = rest.match(new RegExp(String.raw`\bCOMMENT\s+(${STRING})`, 'i'))
   if (inline) column.comment = sqlString(inline[1])
@@ -261,7 +263,11 @@ function parseCreateTable(stmt, offset, notes) {
     } else if (/^FOREIGN\s+KEY\b/i.test(item)) {
       refs.push(...parseForeignKey(item, name))
     } else if (/^(UNIQUE|KEY|INDEX|CHECK|FULLTEXT|SPATIAL|EXCLUDE|LIKE)\b/i.test(item)) {
-      // Restrições que não afetam o diagrama.
+      // Restrições: só UNIQUE e índices aparecem no diagrama.
+      if (/^(KEY|INDEX|FULLTEXT|SPATIAL)\b/i.test(item)) {
+        const first = identList(parenBody(item) ?? '')[0]
+        if (first) table.indexedCols = [...(table.indexedCols ?? []), first]
+      }
       if (/^UNIQUE\b/i.test(item)) {
         const cols = identList(parenBody(item) ?? '')
         if (cols.length === 1) table.uniqueCols = [...(table.uniqueCols ?? []), cols[0]]
@@ -279,8 +285,10 @@ function parseCreateTable(stmt, offset, notes) {
   for (const col of table.columns) {
     if (pkCols.some((c) => key(c) === key(col.name))) col.pk = true
     if (table.uniqueCols?.some((c) => key(c) === key(col.name))) col.unique = true
+    if (table.indexedCols?.some((c) => key(c) === key(col.name))) col.indexed = true
   }
   delete table.uniqueCols
+  delete table.indexedCols
 
   return { table, refs }
 }
@@ -327,10 +335,38 @@ function parseCommentOn(stmt) {
   return { table: name.slice(0, i), column: name.slice(i + 1), text }
 }
 
+const INDEX_RE = new RegExp(
+  String.raw`^CREATE\s+(UNIQUE\s+)?INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?(?:(?!ON\b)${IDENT}\s+)?ON\s+(?:ONLY\s+)?(${QUALIFIED})\s*(?:USING\s+\w+\s*)?\(`,
+  'i',
+)
+
+// CREATE [UNIQUE] INDEX ... ON tabela (colunas): só a primeira coluna conta.
+function parseIndex(stmt) {
+  const m = stmt.match(INDEX_RE)
+  if (!m) return null
+  const columns = identList(parenBody(stmt, m[0].length - 1) ?? '')
+  return { table: unquote(m[2]), columns, unique: Boolean(m[1]) }
+}
+
+const ENUM_RE = new RegExp(String.raw`^CREATE\s+TYPE\s+(${QUALIFIED})\s+AS\s+ENUM\s*\(`, 'i')
+
+function parseEnum(stmt) {
+  const m = stmt.match(ENUM_RE)
+  if (!m) return null
+  const values = splitTopLevel(parenBody(stmt, m[0].length - 1) ?? '', ',')
+    .filter((v) => v.startsWith("'"))
+    .map(sqlString)
+  return { name: unquote(m[1]), values }
+}
+
+const baseKey = (name) => key(name.split('.').pop())
+
 export function parseSQL(sql) {
   const tables = new Map()
   const rawRefs = []
   const commentsOn = []
+  const indexes = []
+  const enums = []
 
   const { code, comments } = scanComments(sql)
   const notes = {
@@ -341,7 +377,13 @@ export function parseSQL(sql) {
   for (const { text: stmt, start } of splitTopLevelPos(code, ';')) {
     if (/^CREATE\s/i.test(stmt)) {
       const res = parseCreateTable(stmt, start, notes)
-      if (!res) continue
+      if (!res) {
+        const index = parseIndex(stmt)
+        if (index) indexes.push(index)
+        const en = parseEnum(stmt)
+        if (en) enums.push(en)
+        continue
+      }
       tables.set(key(res.table.name), res.table)
       rawRefs.push(...res.refs)
     } else if (/^ALTER\s/i.test(stmt)) {
@@ -366,6 +408,22 @@ export function parseSQL(sql) {
       (t) => key(t.name.split('.').pop()) === key(name.split('.').pop()),
     )
   const findCol = (t, name) => t.columns.find((c) => key(c.name) === key(name))
+
+  for (const ix of indexes) {
+    const t = findTable(ix.table)
+    const col = t && ix.columns[0] && findCol(t, ix.columns[0])
+    if (!col) continue
+    col.indexed = true
+    if (ix.unique && ix.columns.length === 1) col.unique = true
+  }
+
+  for (const t of tables.values()) {
+    for (const col of t.columns) {
+      const type = key(col.type)
+      const en = enums.find((e) => key(e.name) === type) ?? enums.find((e) => baseKey(e.name) === baseKey(type))
+      if (en) col.enumValues = en.values
+    }
+  }
 
   for (const c of commentsOn) {
     const t = findTable(c.table)
@@ -392,5 +450,5 @@ export function parseSQL(sql) {
     })
   }
 
-  return { tables: [...tables.values()], refs }
+  return { tables: [...tables.values()], refs, enums }
 }

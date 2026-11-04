@@ -37,21 +37,36 @@ export const NOTE_GAP = 6
 export const NN_CHIP = 20
 export const NN_W = NN_CHIP + 10
 
+// Coluna fixa à direita para os chips: NN sempre, IX só se a tabela tem índice.
+export const chipsWidth = (table) =>
+  table.columns.some((c) => c.indexed) ? NN_W + NN_CHIP + 4 : NN_W
+
+// " = valor" desenhado depois do tipo; valores longos são cortados.
+export const DEFAULT_MAX = 18
+export const defaultLabel = (value) =>
+  value == null ? '' : ` = ${value.length > DEFAULT_MAX ? value.slice(0, DEFAULT_MAX) + '…' : value}`
+
 export function tableSize(table) {
+  const chips = chipsWidth(table)
   const longest = Math.max(
     baseName(table).length +
       2 +
       (table.comment ? (NOTE_W + NOTE_GAP) / CHAR : 0) +
       (schemaOf(table) !== null ? (schemaChipWidth(schemaOf(table)) + 12) / CHAR : 0) -
-      NN_W / CHAR, // o título não usa a coluna do NN
+      chips / CHAR, // o título não usa a coluna dos chips
 
     ...table.columns.map(
-      (c) => c.name.length + c.type.length + 4 + (c.comment ? (NOTE_W + NOTE_GAP) / CHAR : 0),
+      (c) =>
+        c.name.length +
+        c.type.length +
+        defaultLabel(c.default).length +
+        4 +
+        (c.comment ? (NOTE_W + NOTE_GAP) / CHAR : 0),
     ),
   )
   return {
-    // +NN_W: coluna fixa à direita para o marcador NN (NOT NULL).
-    width: Math.max(180, Math.round(longest * CHAR + 44 + NN_W)),
+    // +chips: coluna fixa à direita para os marcadores NN/IX.
+    width: Math.max(180, Math.round(longest * CHAR + 44 + chips)),
     height: HEADER + Math.max(1, table.columns.length) * ROW + 4,
   }
 }

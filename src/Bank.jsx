@@ -5,12 +5,13 @@ import {
   GROUP_LABEL,
   HEADER,
   NN_CHIP,
-  NN_W,
   NOTE_GAP,
   NOTE_W,
   ROW,
   SCHEMA_CHIP_H,
   baseName,
+  chipsWidth,
+  defaultLabel,
   key,
   schemaChipWidth,
   schemaColor,
@@ -257,7 +258,7 @@ export default function Bank({ view, framed, selected, onPointerDown, onShowTip,
       {[...layout.entries()].map(([k, { table, x, y, width, height }]) => (
         <g
           key={k}
-          className={`table${hover === k || linkedTables.has(k) ? ' active' : ''}`}
+          className={`table${table.view ? ' view' : ''}${hover === k || linkedTables.has(k) ? ' active' : ''}`}
           transform={`translate(${x} ${y})`}
           onPointerDown={(e) => onPointerDown(e, { keys: [k] })}
           onPointerEnter={() => setHover(k)}
@@ -331,9 +332,22 @@ export default function Bank({ view, framed, selected, onPointerDown, onShowTip,
                   onHide={onHideTip}
                 />
               )}
-              <text className="col-type" x={width - 12 - NN_W} y={ROW / 2 + 4} textAnchor="end">
-                {c.type}
+              <text className="col-type" x={width - 12 - chipsWidth(table)} y={ROW / 2 + 4} textAnchor="end">
+                <tspan
+                  className={c.enumValues ? 'enum' : undefined}
+                  onPointerEnter={c.enumValues ? (e) => onShowTip(e, `Valores: ${c.enumValues.join(', ')}`) : undefined}
+                  onPointerLeave={c.enumValues ? onHideTip : undefined}
+                >
+                  {c.type}
+                </tspan>
+                {c.default != null && <tspan className="col-default">{defaultLabel(c.default)}</tspan>}
               </text>
+              {c.indexed && (
+                <g className="ix-chip" transform={`translate(${width - 8 - NN_CHIP * 2 - 4} ${ROW / 2 - 6})`}>
+                  <rect width={NN_CHIP} height={12} rx={3} />
+                  <text x={NN_CHIP / 2} y={9} textAnchor="middle">IX</text>
+                </g>
+              )}
               {(c.notNull || c.pk) && (
                 <g className="nn-chip" transform={`translate(${width - 8 - NN_CHIP} ${ROW / 2 - 6})`}>
                   <rect width={NN_CHIP} height={12} rx={3} />

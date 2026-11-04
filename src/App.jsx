@@ -115,6 +115,8 @@ function initialBanks() {
   ]
 }
 
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
 // Cache do parse por texto: mover tabelas não reparseia nenhum banco.
 const parsed = new Map()
 function parse(sql) {
@@ -138,6 +140,8 @@ export default function App() {
     [schema],
   )
   const grouped = new Set(active.groups)
+  const viewCount = schema.tables.filter((t) => t.view).length
+  const tableCount = schema.tables.length - viewCount
 
   const visible = useMemo(
     () => banks.filter((b) => b.visible).map((b) => ({ ...b, schema: parse(b.sql) })),
@@ -207,8 +211,9 @@ export default function App() {
       <header>
         <h1>dmgo</h1>
         <span className="stats">
-          {active.name}: {schema.tables.length} tabela{schema.tables.length === 1 ? '' : 's'} ·{' '}
-          {schema.refs.length} relaç{schema.refs.length === 1 ? 'ão' : 'ões'}
+          {active.name}: {plural(tableCount, 'tabela', 'tabelas')} ·{' '}
+          {viewCount > 0 && <>{plural(viewCount, 'view', 'views')} · </>}
+          {plural(schema.refs.length, 'relação', 'relações')}
         </span>
         {schemas.length > 0 && (
           <div className="groups" role="group" aria-label="Agrupar por schema">

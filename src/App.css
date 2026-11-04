@@ -436,6 +436,34 @@ main {
   fill: var(--pk);
 }
 
+.col-default {
+  fill: var(--muted);
+  opacity: 0.75;
+}
+
+.col-type .enum {
+  text-decoration: underline dotted;
+  cursor: help;
+}
+
+.ix-chip rect {
+  fill: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.ix-chip text {
+  fill: var(--accent);
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.table.view .table-body {
+  stroke-dasharray: 5 4;
+}
+
+.table.view .table-name {
+  font-style: italic;
+}
+
 .nn-chip rect {
   fill: var(--border);
 }

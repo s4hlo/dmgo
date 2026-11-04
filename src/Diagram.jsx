@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  CHAR,
   GROUP_LABEL,
   HEADER,
   NN_CHIP,
   NN_W,
+  NOTE_GAP,
+  NOTE_W,
   ROW,
   autoLayout,
   groupBoxes,
@@ -33,6 +36,21 @@ function EndMarker({ p, many, optional }) {
     <g className="marker">
       {bar(8)}
       {optional ? <circle cx={at(18)} cy={y} r={4.5} /> : bar(14)}
+    </g>
+  )
+}
+
+// Balãozinho de comentário; o hover mostra o texto num tooltip.
+function NoteIcon({ x, y, text, onShow, onHide }) {
+  return (
+    <g
+      className="note"
+      transform={`translate(${x} ${y})`}
+      onPointerEnter={(e) => onShow(e, text)}
+      onPointerLeave={onHide}
+    >
+      <rect className="note-hit" x={-4} y={-4} width={NOTE_W + 8} height={NOTE_W + 8} />
+      <path d="M2 0h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H6.5L3.5 11.5V9H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2z" />
     </g>
   )
 }
@@ -124,7 +142,9 @@ const zoomAt = (factor, px, py) => (v) => {
 
 export default function Diagram({ schema, schemas, grouped, positions, onMove }) {
   const svgRef = useRef(null)
+  const wrapRef = useRef(null)
   const drag = useRef(null)
+  const [tip, setTip] = useState(null)
   const [view, setView] = useState({ x: 0, y: 0, k: 1 })
   const [hover, setHover] = useState(null)
   const [hoverEdge, setHoverEdge] = useState(null)
@@ -146,6 +166,7 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
     const svg = svgRef.current
     const onWheel = (e) => {
       e.preventDefault()
+      setTip(null)
       const rect = svg.getBoundingClientRect()
       setView(zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - rect.left, e.clientY - rect.top))
     }
@@ -176,6 +197,7 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
   const onPointerDown = (e, keys) => {
     if (e.button !== 0) return
     e.stopPropagation()
+    setTip(null)
     svgRef.current.setPointerCapture(e.pointerId)
     drag.current = {
       keys,
@@ -205,6 +227,15 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
   const onPointerUp = () => {
     drag.current = null
   }
+
+  // Tooltip posicionado logo abaixo do balão, em coordenadas do container.
+  const showTip = (e, text) => {
+    if (drag.current) return
+    const r = e.currentTarget.getBoundingClientRect()
+    const w = wrapRef.current.getBoundingClientRect()
+    setTip({ text, x: r.left + r.width / 2 - w.left, y: r.bottom - w.top + 4 })
+  }
+  const hideTip = () => setTip(null)
 
   const colorOf = (table) => {
     const s = schemaOf(table)
@@ -278,7 +309,7 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
   const ordered = [...edges.filter((e) => !e.active), ...edges.filter((e) => e.active)]
 
   return (
-    <div className="diagram-wrap">
+    <div className="diagram-wrap" ref={wrapRef}>
       <svg
         ref={svgRef}
         className="diagram"
@@ -348,6 +379,15 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
               <text className="table-name" x={12} y={HEADER / 2 + 5}>
                 {table.name}
               </text>
+              {table.comment && (
+                <NoteIcon
+                  x={12 + table.name.length * CHAR + NOTE_GAP}
+                  y={HEADER / 2 - 6}
+                  text={table.comment}
+                  onShow={showTip}
+                  onHide={hideTip}
+                />
+              )}
               {table.columns.map((c, i) => (
                 <g
                   key={c.name}
@@ -377,6 +417,15 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
                   >
                     {c.name}
                   </text>
+                  {c.comment && (
+                    <NoteIcon
+                      x={32 + c.name.length * CHAR + NOTE_GAP}
+                      y={ROW / 2 - 6}
+                      text={c.comment}
+                      onShow={showTip}
+                      onHide={hideTip}
+                    />
+                  )}
                   <text className="col-type" x={width - 12 - NN_W} y={ROW / 2 + 4} textAnchor="end">
                     {c.type}
                   </text>
@@ -398,6 +447,12 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
           </text>
         )}
       </svg>
+
+      {tip && (
+        <div className="note-tip" role="tooltip" style={{ left: tip.x, top: tip.y }}>
+          {tip.text}
+        </div>
+      )}
 
       <div className="zoom-bar" role="toolbar" aria-label="Navegação do diagrama">
         <button type="button" onClick={() => zoomCenter(1 / 1.2)} disabled={view.k <= MIN_ZOOM} title="Diminuir zoom">

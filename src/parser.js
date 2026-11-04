@@ -29,8 +29,22 @@ export function unquote(name) {
 
 const key = (name) => name.toLowerCase()
 
-function stripComments(sql) {
+// Texto de um comentário sem os delimitadores ("--", "/*", "*/" e "*" no início das linhas).
+function commentText(raw) {
+  if (raw.startsWith('--')) return raw.slice(2).trim()
+  return raw
+    .slice(2, -2)
+    .split('\n')
+    .map((l) => l.replace(/^\s*\*?\s?/, '').trimEnd())
+    .join('\n')
+    .trim()
+}
+
+// Troca os comentários por espaços (mantendo as quebras de linha, para as posições
+// continuarem batendo com o texto original) e devolve cada um com sua posição.
+function scanComments(sql) {
   let out = ''
+  const comments = []
   let quote = null
   for (let i = 0; i < sql.length; i++) {
     const c = sql[i]
@@ -42,27 +56,65 @@ function stripComments(sql) {
     if (c === "'" || c === '"' || c === '`') {
       quote = c
       out += c
-    } else if (c === '-' && sql[i + 1] === '-') {
-      while (i < sql.length && sql[i] !== '\n') i++
-      out += '\n'
-    } else if (c === '/' && sql[i + 1] === '*') {
-      i += 2
-      while (i < sql.length && !(sql[i] === '*' && sql[i + 1] === '/')) i++
-      i++
-      out += ' '
+    } else if ((c === '-' && sql[i + 1] === '-') || (c === '/' && sql[i + 1] === '*')) {
+      const start = i
+      let end
+      if (c === '-') {
+        end = sql.indexOf('\n', i)
+        if (end === -1) end = sql.length
+      } else {
+        end = sql.indexOf('*/', i + 2)
+        end = end === -1 ? sql.length : end + 2
+      }
+      const raw = sql.slice(start, end)
+      out += raw.replace(/[^\n]/g, ' ')
+      comments.push({ start, end, text: commentText(raw) })
+      i = end - 1
     } else {
       out += c
     }
   }
-  return out
+  return { code: out, comments }
+}
+
+// Comentários logo acima de `pos` (sem linha em branco entre eles). Um comentário
+// no fim de uma linha com código pertence àquele código, não ao que vem abaixo.
+function leadingComment(code, comments, pos) {
+  const found = []
+  let cur = pos
+  for (let j = comments.length - 1; j >= 0; j--) {
+    const c = comments[j]
+    if (c.end > cur) continue
+    const gap = code.slice(c.end, cur)
+    if (/\S/.test(gap) || /\n[ \t]*\n/.test(gap)) break
+    const lineStart = code.lastIndexOf('\n', c.start - 1) + 1
+    if (/\S/.test(code.slice(lineStart, c.start))) break
+    found.unshift(c.text)
+    cur = c.start
+  }
+  return found.filter(Boolean).join('\n') || null
+}
+
+// Comentário na mesma linha, logo depois de `pos` (ex.: "id INT, -- chave").
+function trailingComment(code, comments, pos) {
+  const c = comments.find((c) => c.start >= pos && /^[ \t]*,?[ \t]*$/.test(code.slice(pos, c.start)))
+  return c?.text || null
 }
 
 // Divide `str` por `sep` apenas no nível zero de parênteses e fora de strings.
-function splitTopLevel(str, sep) {
+// Cada parte vem com sua posição (`start`/`end`) dentro de `str`, já sem espaços nas bordas.
+function splitTopLevelPos(str, sep) {
   const parts = []
   let depth = 0
   let quote = null
   let start = 0
+  const push = (s, e) => {
+    const raw = str.slice(s, e)
+    const text = raw.trim()
+    if (!text) return
+    const from = s + raw.length - raw.trimStart().length
+    parts.push({ text, start: from, end: from + text.length })
+  }
   for (let i = 0; i < str.length; i++) {
     const c = str[i]
     if (quote) {
@@ -74,13 +126,15 @@ function splitTopLevel(str, sep) {
     else if (c === '(') depth++
     else if (c === ')') depth--
     else if (c === sep && depth === 0) {
-      parts.push(str.slice(start, i))
+      push(start, i)
       start = i + 1
     }
   }
-  parts.push(str.slice(start))
-  return parts.map((p) => p.trim()).filter(Boolean)
+  push(start, str.length)
+  return parts
 }
+
+const splitTopLevel = (str, sep) => splitTopLevelPos(str, sep).map((p) => p.text)
 
 // Retorna o conteúdo entre o primeiro '(' a partir de `from` e o ')' correspondente.
 function parenBody(str, from = 0) {
@@ -152,7 +206,8 @@ function parseColumn(item, table) {
   return { column, ref }
 }
 
-function parseCreateTable(stmt) {
+// `offset`: posição do comando no texto original; `notes` acha os comentários em volta.
+function parseCreateTable(stmt, offset, notes) {
   const head = stmt.match(
     new RegExp(
       String.raw`^CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:GLOBAL|LOCAL)\s+)?(?:TEMP(?:ORARY)?\s+|UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(${QUALIFIED})\s*\(`,
@@ -163,11 +218,13 @@ function parseCreateTable(stmt) {
   const name = unquote(head[1])
   const body = parenBody(stmt, head[0].length - 1) ?? ''
 
-  const table = { name, columns: [] }
+  const table = { name, columns: [], comment: notes.before(offset) }
   const refs = []
   const pkCols = []
 
-  for (let item of splitTopLevel(body, ',')) {
+  const bodyStart = offset + head[0].length
+  for (const part of splitTopLevelPos(body, ',')) {
+    let item = part.text
     item = item.replace(new RegExp(`^CONSTRAINT\\s+${IDENT}\\s+`, 'i'), '')
     if (/^PRIMARY\s+KEY\b/i.test(item)) {
       pkCols.push(...identList(parenBody(item) ?? ''))
@@ -182,6 +239,8 @@ function parseCreateTable(stmt) {
     } else {
       const parsed = parseColumn(item, name)
       if (!parsed) continue
+      parsed.column.comment =
+        notes.before(bodyStart + part.start) ?? notes.after(bodyStart + part.end)
       table.columns.push(parsed.column)
       if (parsed.ref) refs.push(parsed.ref)
     }
@@ -218,9 +277,15 @@ export function parseSQL(sql) {
   const tables = new Map()
   const rawRefs = []
 
-  for (const stmt of splitTopLevel(stripComments(sql), ';')) {
+  const { code, comments } = scanComments(sql)
+  const notes = {
+    before: (pos) => leadingComment(code, comments, pos),
+    after: (pos) => trailingComment(code, comments, pos),
+  }
+
+  for (const { text: stmt, start } of splitTopLevelPos(code, ';')) {
     if (/^CREATE\s/i.test(stmt)) {
-      const res = parseCreateTable(stmt)
+      const res = parseCreateTable(stmt, start, notes)
       if (!res) continue
       tables.set(key(res.table.name), res.table)
       rawRefs.push(...res.refs)

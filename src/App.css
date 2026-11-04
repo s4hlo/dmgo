@@ -357,3 +357,42 @@ main {
   fill: var(--muted);
   font-size: 14px;
 }
+
+.note path {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  opacity: 0.8;
+}
+
+.table-header ~ .note path {
+  stroke: #fff;
+  opacity: 0.9;
+}
+
+.note:hover path {
+  opacity: 1;
+}
+
+.note-hit {
+  fill: transparent;
+  cursor: help;
+}
+
+.note-tip {
+  position: absolute;
+  z-index: 10;
+  max-width: 280px;
+  padding: 6px 9px;
+  transform: translateX(-50%);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  pointer-events: none;
+}

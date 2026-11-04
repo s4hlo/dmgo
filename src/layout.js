@@ -2,7 +2,7 @@
 
 export const HEADER = 34
 export const ROW = 26
-const CHAR = 7.8 // largura aproximada de um caractere em 13px monospace
+export const CHAR = 7.8 // largura aproximada de um caractere em 13px monospace
 const GAP_X = 120
 const GAP_Y = 48
 const MARGIN = 40
@@ -19,14 +19,20 @@ export function schemaOf(table) {
   return i === -1 ? null : table.name.slice(0, i)
 }
 
+// Ícone de balão (comentário) ao lado do nome da tabela ou da coluna.
+export const NOTE_W = 12
+export const NOTE_GAP = 6
+
 // Chip "NN" (NOT NULL) e o espaço que ele reserva à direita da linha.
 export const NN_CHIP = 20
 export const NN_W = NN_CHIP + 10
 
 export function tableSize(table) {
   const longest = Math.max(
-    table.name.length + 2,
-    ...table.columns.map((c) => c.name.length + c.type.length + 4),
+    table.name.length + 2 + (table.comment ? (NOTE_W + NOTE_GAP) / CHAR : 0),
+    ...table.columns.map(
+      (c) => c.name.length + c.type.length + 4 + (c.comment ? (NOTE_W + NOTE_GAP) / CHAR : 0),
+    ),
   )
   return {
     // +NN_W: coluna fixa à direita para o marcador NN (NOT NULL).

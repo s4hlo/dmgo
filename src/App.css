@@ -444,6 +444,11 @@ main {
   stroke: var(--accent);
 }
 
+.table.focused .table-body {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
 .table-header {
   fill: var(--table-head);
 }

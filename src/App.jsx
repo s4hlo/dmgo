@@ -5,6 +5,7 @@ import Tabs from './Tabs.jsx'
 import Warnings from './Warnings.jsx'
 import { schemaColor, schemaOf } from './layout.js'
 import { parseSQL } from './parser.js'
+import { tableAt } from './navigate.js'
 import './App.css'
 
 
@@ -134,6 +135,9 @@ export default function App() {
   const [banks, setBanks] = useState(initialBanks)
   const [activeId, setActiveId] = useState(() => load('activeId', null))
   const editorRef = useRef(null)
+  // Cursor do editor ({ bankId, pos }) e trecho a selecionar quando a aba abrir.
+  const [caret, setCaret] = useState(null)
+  const pendingReveal = useRef(null)
 
   const active = banks.find((b) => b.id === activeId) ?? banks[0]
   const schema = parse(active.sql)
@@ -151,6 +155,28 @@ export default function App() {
     () => banks.filter((b) => b.visible).map((b) => ({ ...b, schema: parse(b.sql) })),
     [banks],
   )
+
+  // A seleção espera o Editor da aba certa estar montado (roda após cada render).
+  useEffect(() => {
+    const p = pendingReveal.current
+    if (!p || p.bankId !== active.id || !editorRef.current) return
+    pendingReveal.current = null
+    editorRef.current.reveal(p.start, p.end)
+  })
+
+  const focus =
+    caret && caret.bankId === active.id
+      ? { bankId: active.id, table: tableAt(schema.tables, caret.pos) }
+      : null
+
+  const openTable = (bankId, tableKey) => {
+    const bank = banks.find((b) => b.id === bankId)
+    const t = bank && parse(bank.sql).tables.find((t) => t.name.toLowerCase() === tableKey)
+    if (!t) return
+    pendingReveal.current = { bankId, start: t.start, end: t.end }
+    setActiveId(bankId)
+    setCaret({ bankId, pos: t.start })
+  }
 
   useEffect(() => save('banks', banks), [banks])
   useEffect(() => save('activeId', active.id), [active.id])
@@ -260,6 +286,7 @@ export default function App() {
             value={active.sql}
             onChange={(e) => updateActive(() => ({ sql: e.target.value }))}
             onKeyDown={onKeyDown}
+            onCaret={(pos) => setCaret({ bankId: active.id, pos })}
             ref={editorRef}
           />
           <Warnings
@@ -271,7 +298,9 @@ export default function App() {
         <Diagram
           banks={visible}
           activeId={active.id}
+          focus={focus}
           onSelect={setActiveId}
+          onOpenTable={openTable}
           onMove={onMove}
           onMoveBank={onMoveBank}
           onPlace={onPlace}

@@ -137,7 +137,8 @@ function edgePath(a, b, obstacles) {
 // desenhado em coordenadas relativas ao banco.
 // `onPointerDown(e, target)`: target = { keys } move tabelas, { bank: true } move o banco.
 // `framed`: desenha a moldura com o nome (só faz sentido com mais de um banco na tela).
-export default function Bank({ view, framed, selected, onPointerDown, onShowTip, onHideTip }) {
+// `focused`: tabela destacada pelo cursor do editor (chave) ou null.
+export default function Bank({ view, framed, selected, focused, onPointerDown, onShowTip, onHideTip }) {
   const { bank, schemas, layout, groups, box, offset } = view
   const schema = bank.schema
   const [hover, setHover] = useState(null)
@@ -258,9 +259,9 @@ export default function Bank({ view, framed, selected, onPointerDown, onShowTip,
       {[...layout.entries()].map(([k, { table, x, y, width, height }]) => (
         <g
           key={k}
-          className={`table${table.view ? ' view' : ''}${hover === k || linkedTables.has(k) ? ' active' : ''}`}
+          className={`table${table.view ? ' view' : ''}${hover === k || linkedTables.has(k) ? ' active' : ''}${focused === k ? ' focused' : ''}`}
           transform={`translate(${x} ${y})`}
-          onPointerDown={(e) => onPointerDown(e, { keys: [k] })}
+          onPointerDown={(e) => onPointerDown(e, { keys: [k], table: k })}
           onPointerEnter={() => setHover(k)}
           onPointerLeave={() => setHover(null)}
         >

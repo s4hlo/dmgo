@@ -19,7 +19,9 @@ const zoomAt = (factor, px, py) => (v) => {
 //   onMoveBank(bankId, { x, y })          nova origem do banco
 //   onPlace({ bankId: { x, y } })         origem escolhida para bancos ainda sem posição
 //   onSelect(bankId)                      clique em qualquer parte de um banco
-export default function Diagram({ banks, activeId, onMove, onMoveBank, onPlace, onSelect }) {
+//   onOpenTable(bankId, tabela)           clique (sem arrastar) numa tabela
+// `focus`: { bankId, table } destacada pelo cursor do editor, ou null.
+export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, onPlace, onSelect, onOpenTable }) {
   const svgRef = useRef(null)
   const wrapRef = useRef(null)
   const drag = useRef(null)
@@ -96,6 +98,7 @@ export default function Diagram({ banks, activeId, onMove, onMoveBank, onPlace, 
     drag.current = {
       bankId: v?.bank.id,
       keys: target?.keys,
+      table: target?.table ?? null,
       bank: target?.bank ? v.offset : null,
       sx: e.clientX,
       sy: e.clientY,
@@ -121,8 +124,14 @@ export default function Diagram({ banks, activeId, onMove, onMoveBank, onPlace, 
     }
   }
 
-  const onPointerUp = () => {
+  const CLICK_SLOP = 4 // até aqui de movimento ainda conta como clique
+
+  const onPointerUp = (e) => {
+    const d = drag.current
     drag.current = null
+    if (d?.table && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < CLICK_SLOP) {
+      onOpenTable?.(d.bankId, d.table)
+    }
   }
 
   // Tooltip posicionado logo abaixo do balão, em coordenadas do container.
@@ -172,6 +181,7 @@ export default function Diagram({ banks, activeId, onMove, onMoveBank, onPlace, 
               view={v}
               framed={views.length > 1}
               selected={v.bank.id === activeId}
+              focused={focus?.bankId === v.bank.id ? focus.table : null}
               onPointerDown={(e, target) => onPointerDown(e, v, target)}
               onShowTip={showTip}
               onHideTip={hideTip}

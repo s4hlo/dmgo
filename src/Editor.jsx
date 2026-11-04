@@ -43,7 +43,8 @@ function highlight(sql) {
 
 // Textarea transparente sobre um <pre> colorido; os dois rolam juntos.
 // `ref` expõe reveal(start, end): foca, seleciona o trecho e rola até ele.
-export default function Editor({ value, onChange, onKeyDown, ref }) {
+// `onCaret(pos)`: posição do cursor ao clicar, selecionar ou digitar.
+export default function Editor({ value, onChange, onKeyDown, onCaret, ref }) {
   const preRef = useRef(null)
   const areaRef = useRef(null)
   const tokens = useMemo(() => highlight(value), [value])
@@ -79,6 +80,9 @@ export default function Editor({ value, onChange, onKeyDown, ref }) {
         value={value}
         onChange={onChange}
         onKeyDown={onKeyDown}
+        onKeyUp={(e) => onCaret?.(e.target.selectionStart)}
+        onClick={(e) => onCaret?.(e.target.selectionStart)}
+        onSelect={(e) => onCaret?.(e.target.selectionStart)}
         onScroll={syncScroll}
         spellCheck={false}
         aria-label="Editor SQL"

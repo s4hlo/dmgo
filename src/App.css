@@ -202,6 +202,12 @@ main {
   cursor: move;
 }
 
+.bank-frame.selected rect {
+  stroke: var(--accent);
+  stroke-opacity: 1;
+  stroke-width: 2;
+}
+
 .bank-frame line {
   stroke: var(--muted);
   stroke-opacity: 0.3;

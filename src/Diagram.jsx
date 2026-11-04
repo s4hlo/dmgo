@@ -18,7 +18,8 @@ const zoomAt = (factor, px, py) => (v) => {
 //   onMove(bankId, { tabela: { x, y } })  posições relativas ao banco
 //   onMoveBank(bankId, { x, y })          nova origem do banco
 //   onPlace({ bankId: { x, y } })         origem escolhida para bancos ainda sem posição
-export default function Diagram({ banks, onMove, onMoveBank, onPlace }) {
+//   onSelect(bankId)                      clique em qualquer parte de um banco
+export default function Diagram({ banks, activeId, onMove, onMoveBank, onPlace, onSelect }) {
   const svgRef = useRef(null)
   const wrapRef = useRef(null)
   const drag = useRef(null)
@@ -90,6 +91,7 @@ export default function Diagram({ banks, onMove, onMoveBank, onPlace }) {
     if (e.button !== 0) return
     e.stopPropagation()
     setTip(null)
+    if (v) onSelect(v.bank.id)
     svgRef.current.setPointerCapture(e.pointerId)
     drag.current = {
       bankId: v?.bank.id,
@@ -169,6 +171,7 @@ export default function Diagram({ banks, onMove, onMoveBank, onPlace }) {
               key={v.bank.id}
               view={v}
               framed={views.length > 1}
+              selected={v.bank.id === activeId}
               onPointerDown={(e, target) => onPointerDown(e, v, target)}
               onShowTip={showTip}
               onHideTip={hideTip}

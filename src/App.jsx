@@ -254,6 +254,8 @@ export default function App() {
         </div>
         <Diagram
           banks={visible}
+          activeId={active.id}
+          onSelect={setActiveId}
           onMove={onMove}
           onMoveBank={onMoveBank}
           onPlace={onPlace}

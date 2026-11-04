@@ -136,7 +136,7 @@ function edgePath(a, b, obstacles) {
 // desenhado em coordenadas relativas ao banco.
 // `onPointerDown(e, target)`: target = { keys } move tabelas, { bank: true } move o banco.
 // `framed`: desenha a moldura com o nome (só faz sentido com mais de um banco na tela).
-export default function Bank({ view, framed, onPointerDown, onShowTip, onHideTip }) {
+export default function Bank({ view, framed, selected, onPointerDown, onShowTip, onHideTip }) {
   const { bank, schemas, layout, groups, box, offset } = view
   const schema = bank.schema
   const [hover, setHover] = useState(null)
@@ -212,7 +212,7 @@ export default function Bank({ view, framed, onPointerDown, onShowTip, onHideTip
   return (
     <g className="bank" transform={`translate(${offset.x} ${offset.y})`}>
       {framed && (
-        <g className="bank-frame" onPointerDown={(e) => onPointerDown(e, { bank: true })}>
+        <g className={`bank-frame${selected ? ' selected' : ''}`} onPointerDown={(e) => onPointerDown(e, { bank: true })}>
           <rect x={box.x} y={box.y} width={box.width} height={box.height} rx={14} />
           <line x1={box.x} x2={box.x + box.width} y1={box.y + BANK_LABEL} y2={box.y + BANK_LABEL} />
           <text x={box.x + 16} y={box.y + BANK_LABEL / 2 + 5}>

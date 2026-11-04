@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Diagram from './Diagram.jsx'
+import Editor from './Editor.jsx'
 import { schemaColor, schemaOf } from './layout.js'
 import { parseSQL } from './parser.js'
 import './App.css'
@@ -144,14 +145,7 @@ export default function App() {
         </button>
       </header>
       <main>
-        <textarea
-          className="editor"
-          value={sql}
-          onChange={(e) => setSql(e.target.value)}
-          onKeyDown={onKeyDown}
-          spellCheck={false}
-          aria-label="Editor SQL"
-        />
+        <Editor value={sql} onChange={(e) => setSql(e.target.value)} onKeyDown={onKeyDown} />
         <Diagram
           schema={schema}
           schemas={schemas}

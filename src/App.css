@@ -86,18 +86,76 @@ main {
 }
 
 .editor {
+  position: relative;
   width: 38%;
   min-width: 280px;
   resize: horizontal;
-  border: none;
+  overflow: hidden;
   border-right: 1px solid var(--border);
-  outline: none;
-  padding: 16px;
   background: var(--panel);
-  color: var(--text);
+}
+
+/* O <pre> e o textarea precisam ter exatamente a mesma métrica de texto. */
+.editor pre,
+.editor textarea {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 16px;
+  border: none;
   font: 13px/1.6 var(--mono);
+  letter-spacing: normal;
   tab-size: 2;
   white-space: pre;
+  overflow: auto;
+}
+
+.editor pre {
+  color: var(--text);
+  pointer-events: none;
+  /* Rolado só via textarea; a barra fica escondida para não duplicar. */
+  scrollbar-width: none;
+}
+
+.editor pre::-webkit-scrollbar {
+  display: none;
+}
+
+.editor textarea {
+  resize: none;
+  outline: none;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+}
+
+.editor textarea::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.tok-keyword {
+  color: var(--syn-keyword);
+}
+
+.tok-type {
+  color: var(--syn-type);
+}
+
+.tok-string {
+  color: var(--syn-string);
+}
+
+.tok-number {
+  color: var(--syn-number);
+}
+
+.tok-ident {
+  color: var(--syn-ident);
+}
+
+.tok-comment {
+  color: var(--muted);
+  font-style: italic;
 }
 
 .diagram-wrap {

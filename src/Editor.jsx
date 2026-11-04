@@ -1,0 +1,70 @@
+import { useMemo, useRef } from 'react'
+
+const KEYWORDS = new Set(
+  `ADD ALTER AND AS ASC AUTO_INCREMENT AUTOINCREMENT BY CASCADE CHECK COLLATE COLUMN COMMENT
+  CONSTRAINT CREATE DEFAULT DELETE DESC DROP EXISTS FOREIGN GENERATED IDENTITY IF IN INDEX KEY
+  NO NOT NULL ON OR PRIMARY REFERENCES RESTRICT SCHEMA SET TABLE TEMP TEMPORARY TYPE UNIQUE
+  UNSIGNED UPDATE USING VIEW ZEROFILL ALWAYS ACTION ENUM WITH WITHOUT ZONE`.split(/\s+/),
+)
+
+const TYPES = new Set(
+  `BIGINT BIGSERIAL BINARY BIT BLOB BOOL BOOLEAN BYTEA CHAR CHARACTER CIDR DATE DATETIME DECIMAL
+  DOUBLE FLOAT FLOAT4 FLOAT8 INET INT INT2 INT4 INT8 INTEGER INTERVAL JSON JSONB LONGTEXT
+  MEDIUMINT MEDIUMTEXT MONEY NUMERIC NVARCHAR PRECISION REAL SERIAL SMALLINT SMALLSERIAL TEXT TIME
+  TIMESTAMP TIMESTAMPTZ TINYINT TINYTEXT UUID VARBINARY VARCHAR VARYING XML`.split(/\s+/),
+)
+
+// Uma alternativa por tipo de token; a ordem importa (comentário antes de "-").
+const TOKEN =
+  /(--[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|('(?:[^']|'')*'?)|("[^"]*"?|`[^`]*`?|\[[^\]\n]*\]?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][\w$]*)/g
+
+function highlight(sql) {
+  const out = []
+  let last = 0
+  for (const m of sql.matchAll(TOKEN)) {
+    if (m.index > last) out.push(sql.slice(last, m.index))
+    const [text, comment, string, quoted, number, word] = m
+    let cls = null
+    if (comment) cls = 'comment'
+    else if (string) cls = 'string'
+    else if (quoted) cls = 'ident'
+    else if (number) cls = 'number'
+    else if (word) {
+      const up = word.toUpperCase()
+      cls = KEYWORDS.has(up) ? 'keyword' : TYPES.has(up) ? 'type' : null
+    }
+    out.push(cls ? <span key={m.index} className={`tok-${cls}`}>{text}</span> : text)
+    last = m.index + text.length
+  }
+  out.push(sql.slice(last))
+  return out
+}
+
+// Textarea transparente sobre um <pre> colorido; os dois rolam juntos.
+export default function Editor({ value, onChange, onKeyDown }) {
+  const preRef = useRef(null)
+  const tokens = useMemo(() => highlight(value), [value])
+
+  const syncScroll = (e) => {
+    preRef.current.scrollTop = e.target.scrollTop
+    preRef.current.scrollLeft = e.target.scrollLeft
+  }
+
+  return (
+    <div className="editor">
+      <pre ref={preRef} aria-hidden="true">
+        {tokens}
+        {/* Garante a última linha vazia com a mesma altura do textarea. */}
+        {'\n'}
+      </pre>
+      <textarea
+        value={value}
+        onChange={onChange}
+        onKeyDown={onKeyDown}
+        onScroll={syncScroll}
+        spellCheck={false}
+        aria-label="Editor SQL"
+      />
+    </div>
+  )
+}

@@ -102,6 +102,62 @@ main {
   min-height: 0;
 }
 
+.warnings {
+  max-height: 30%;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.warnings summary {
+  position: sticky;
+  top: 0;
+  padding: 6px 12px;
+  background: var(--panel);
+  color: var(--pk);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.warnings ul {
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+
+.warnings button {
+  display: block;
+  width: 100%;
+  padding: 4px 12px 4px 24px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.warnings button:hover {
+  background: var(--bg);
+}
+
+.warn-line {
+  color: var(--muted);
+  font-family: var(--mono);
+}
+
+.tab-warn {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--pk);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
 .tabs {
   display: flex;
   align-items: stretch;

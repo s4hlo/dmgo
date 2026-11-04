@@ -46,7 +46,7 @@ function TabName({ name, onRename }) {
 }
 
 // Uma aba por banco: nome, olho (mostrar no canvas) e fechar; "+" cria outro.
-export default function Tabs({ banks, activeId, onSelect, onToggle, onRename, onClose, onAdd }) {
+export default function Tabs({ banks, activeId, onSelect, onToggle, onRename, onClose, onAdd, warningCounts = {} }) {
   return (
     <div className="tabs" role="tablist" aria-label="Bancos">
       {banks.map((b) => (
@@ -70,6 +70,11 @@ export default function Tabs({ banks, activeId, onSelect, onToggle, onRename, on
             <EyeIcon open={b.visible} />
           </button>
           <TabName name={b.name} onRename={(name) => onRename(b.id, name)} />
+          {warningCounts[b.id] > 0 && (
+            <span className="tab-warn" title={`${warningCounts[b.id]} aviso${warningCounts[b.id] === 1 ? '' : 's'}`}>
+              {warningCounts[b.id]}
+            </span>
+          )}
           <button
             type="button"
             className="tab-btn"

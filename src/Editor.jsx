@@ -1,4 +1,5 @@
-import { useMemo, useRef } from 'react'
+import { useImperativeHandle, useMemo, useRef } from 'react'
+import { lineOf } from './parser.js'
 
 const KEYWORDS = new Set(
   `ADD ALTER AND AS ASC AUTO_INCREMENT AUTOINCREMENT BY CASCADE CHECK COLLATE COLUMN COMMENT
@@ -41,14 +42,30 @@ function highlight(sql) {
 }
 
 // Textarea transparente sobre um <pre> colorido; os dois rolam juntos.
-export default function Editor({ value, onChange, onKeyDown }) {
+// `ref` expõe reveal(start, end): foca, seleciona o trecho e rola até ele.
+export default function Editor({ value, onChange, onKeyDown, ref }) {
   const preRef = useRef(null)
+  const areaRef = useRef(null)
   const tokens = useMemo(() => highlight(value), [value])
 
   const syncScroll = (e) => {
     preRef.current.scrollTop = e.target.scrollTop
     preRef.current.scrollLeft = e.target.scrollLeft
   }
+
+  useImperativeHandle(ref, () => ({
+    reveal(start, end) {
+      const el = areaRef.current
+      if (!el) return
+      el.focus({ preventScroll: true })
+      el.setSelectionRange(start, end)
+      // A linha do início fica no terço de cima da área visível.
+      const lineHeight = parseFloat(getComputedStyle(el).lineHeight)
+      el.scrollTop = Math.max(0, (lineOf(value, start) - 1) * lineHeight - el.clientHeight / 3)
+      el.scrollLeft = 0
+      syncScroll({ target: el })
+    },
+  }))
 
   return (
     <div className="editor">
@@ -58,6 +75,7 @@ export default function Editor({ value, onChange, onKeyDown }) {
         {'\n'}
       </pre>
       <textarea
+        ref={areaRef}
         value={value}
         onChange={onChange}
         onKeyDown={onKeyDown}

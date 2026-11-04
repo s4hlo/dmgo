@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Diagram from './Diagram.jsx'
 import Editor from './Editor.jsx'
 import Tabs from './Tabs.jsx'
+import Warnings from './Warnings.jsx'
 import { schemaColor, schemaOf } from './layout.js'
 import { parseSQL } from './parser.js'
 import './App.css'
@@ -132,6 +133,7 @@ function parse(sql) {
 export default function App() {
   const [banks, setBanks] = useState(initialBanks)
   const [activeId, setActiveId] = useState(() => load('activeId', null))
+  const editorRef = useRef(null)
 
   const active = banks.find((b) => b.id === activeId) ?? banks[0]
   const schema = parse(active.sql)
@@ -142,6 +144,8 @@ export default function App() {
   const grouped = new Set(active.groups)
   const viewCount = schema.tables.filter((t) => t.view).length
   const tableCount = schema.tables.length - viewCount
+
+  const warningCounts = Object.fromEntries(banks.map((b) => [b.id, parse(b.sql).warnings.length]))
 
   const visible = useMemo(
     () => banks.filter((b) => b.visible).map((b) => ({ ...b, schema: parse(b.sql) })),
@@ -249,12 +253,19 @@ export default function App() {
             onRename={(id, name) => update(id, () => ({ name }))}
             onClose={closeBank}
             onAdd={addBank}
+            warningCounts={warningCounts}
           />
           <Editor
             key={active.id}
             value={active.sql}
             onChange={(e) => updateActive(() => ({ sql: e.target.value }))}
             onKeyDown={onKeyDown}
+            ref={editorRef}
+          />
+          <Warnings
+            sql={active.sql}
+            warnings={schema.warnings}
+            onReveal={(start, end) => editorRef.current?.reveal(start, end)}
           />
         </div>
         <Diagram

@@ -42,12 +42,6 @@ header button:hover {
   border-color: var(--accent);
 }
 
-header button.toggle[aria-pressed='true'] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-
 .groups {
   display: flex;
   align-items: center;
@@ -389,12 +383,26 @@ main {
 }
 
 .table-header {
-  fill: var(--accent);
+  fill: var(--table-head);
+}
+
+.head-sep {
+  stroke: var(--border);
 }
 
 .table-name {
-  fill: #fff;
+  fill: var(--text);
   font-weight: 700;
+}
+
+.schema-chip rect {
+  fill: var(--chip);
+}
+
+.schema-chip text {
+  fill: #fff;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .row-sep {
@@ -495,11 +503,6 @@ main {
   stroke-width: 1.2;
   stroke-linejoin: round;
   opacity: 0.8;
-}
-
-.table-header ~ .note path {
-  stroke: #fff;
-  opacity: 0.9;
 }
 
 .note:hover path {

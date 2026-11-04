@@ -9,7 +9,10 @@ import {
   NOTE_GAP,
   NOTE_W,
   ROW,
+  SCHEMA_CHIP_H,
+  baseName,
   key,
+  schemaChipWidth,
   schemaColor,
   schemaOf,
 } from './layout.js'
@@ -133,16 +136,11 @@ function edgePath(a, b, obstacles) {
 // desenhado em coordenadas relativas ao banco.
 // `onPointerDown(e, target)`: target = { keys } move tabelas, { bank: true } move o banco.
 // `framed`: desenha a moldura com o nome (só faz sentido com mais de um banco na tela).
-export default function Bank({ view, framed, schemaColors, onPointerDown, onShowTip, onHideTip }) {
-  const { bank, schemas, grouped, layout, groups, box, offset } = view
+export default function Bank({ view, framed, onPointerDown, onShowTip, onHideTip }) {
+  const { bank, schemas, layout, groups, box, offset } = view
   const schema = bank.schema
   const [hover, setHover] = useState(null)
   const [hoverEdge, setHoverEdge] = useState(null)
-
-  const colorOf = (table) => {
-    const s = schemaOf(table)
-    return s !== null && (schemaColors || grouped.has(s)) ? schemaColor(schemas, s) : undefined
-  }
 
   const rects = [...layout.entries()].map(([k, l]) => ({
     k,
@@ -268,15 +266,27 @@ export default function Bank({ view, framed, schemaColors, onPointerDown, onShow
           <rect className="table-body" width={width} height={height} rx={6} />
           <path
             className="table-header"
-            style={{ fill: colorOf(table) }}
             d={`M0 6 a6 6 0 0 1 6 -6 h${width - 12} a6 6 0 0 1 6 6 v${HEADER - 6} h${-width} z`}
           />
+          <line className="head-sep" x1={0} x2={width} y1={HEADER} y2={HEADER} />
           <text className="table-name" x={12} y={HEADER / 2 + 5}>
-            {table.name}
+            {baseName(table)}
           </text>
+          {schemaOf(table) !== null && (
+            <g
+              className="schema-chip"
+              style={{ '--chip': schemaColor(schemas, schemaOf(table)) }}
+              transform={`translate(${width - 10 - schemaChipWidth(schemaOf(table))} ${(HEADER - SCHEMA_CHIP_H) / 2})`}
+            >
+              <rect width={schemaChipWidth(schemaOf(table))} height={SCHEMA_CHIP_H} rx={SCHEMA_CHIP_H / 2} />
+              <text x={schemaChipWidth(schemaOf(table)) / 2} y={SCHEMA_CHIP_H / 2 + 4} textAnchor="middle">
+                {schemaOf(table)}
+              </text>
+            </g>
+          )}
           {table.comment && (
             <NoteIcon
-              x={12 + table.name.length * CHAR + NOTE_GAP}
+              x={12 + baseName(table).length * CHAR + NOTE_GAP}
               y={HEADER / 2 - 6}
               text={table.comment}
               onShow={onShowTip}

@@ -18,7 +18,7 @@ const zoomAt = (factor, px, py) => (v) => {
 //   onMove(bankId, { tabela: { x, y } })  posições relativas ao banco
 //   onMoveBank(bankId, { x, y })          nova origem do banco
 //   onPlace({ bankId: { x, y } })         origem escolhida para bancos ainda sem posição
-export default function Diagram({ banks, schemaColors, onMove, onMoveBank, onPlace }) {
+export default function Diagram({ banks, onMove, onMoveBank, onPlace }) {
   const svgRef = useRef(null)
   const wrapRef = useRef(null)
   const drag = useRef(null)
@@ -169,7 +169,6 @@ export default function Diagram({ banks, schemaColors, onMove, onMoveBank, onPla
               key={v.bank.id}
               view={v}
               framed={views.length > 1}
-              schemaColors={schemaColors}
               onPointerDown={(e, target) => onPointerDown(e, v, target)}
               onShowTip={showTip}
               onHideTip={hideTip}

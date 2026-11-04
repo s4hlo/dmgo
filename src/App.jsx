@@ -130,7 +130,6 @@ function parse(sql) {
 export default function App() {
   const [banks, setBanks] = useState(initialBanks)
   const [activeId, setActiveId] = useState(() => load('activeId', null))
-  const [schemaColors, setSchemaColors] = useState(() => load('schemaColors', false))
 
   const active = banks.find((b) => b.id === activeId) ?? banks[0]
   const schema = parse(active.sql)
@@ -147,7 +146,6 @@ export default function App() {
 
   useEffect(() => save('banks', banks), [banks])
   useEffect(() => save('activeId', active.id), [active.id])
-  useEffect(() => save('schemaColors', schemaColors), [schemaColors])
 
   const update = (id, fn) => setBanks((bs) => bs.map((b) => (b.id === id ? { ...b, ...fn(b) } : b)))
   const updateActive = (fn) => update(active.id, fn)
@@ -212,15 +210,6 @@ export default function App() {
           {active.name}: {schema.tables.length} tabela{schema.tables.length === 1 ? '' : 's'} ·{' '}
           {schema.refs.length} relaç{schema.refs.length === 1 ? 'ão' : 'ões'}
         </span>
-        <button
-          type="button"
-          className="toggle"
-          aria-pressed={schemaColors}
-          title="Colorir as tabelas pelo schema"
-          onClick={() => setSchemaColors((v) => !v)}
-        >
-          Cores por schema
-        </button>
         {schemas.length > 0 && (
           <div className="groups" role="group" aria-label="Agrupar por schema">
             <span>Agrupar:</span>
@@ -265,7 +254,6 @@ export default function App() {
         </div>
         <Diagram
           banks={visible}
-          schemaColors={schemaColors}
           onMove={onMove}
           onMoveBank={onMoveBank}
           onPlace={onPlace}

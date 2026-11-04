@@ -19,6 +19,16 @@ export function schemaOf(table) {
   return i === -1 ? null : table.name.slice(0, i)
 }
 
+// "auth.users" → "users".
+export function baseName(table) {
+  return table.name.slice(table.name.lastIndexOf('.') + 1)
+}
+
+// Chip com o schema no lado direito do título da tabela.
+export const SCHEMA_CHAR = 6.6 // largura aproximada de um caractere em 11px monospace
+export const SCHEMA_CHIP_H = 18
+export const schemaChipWidth = (schema) => Math.round(schema.length * SCHEMA_CHAR + 14)
+
 // Ícone de balão (comentário) ao lado do nome da tabela ou da coluna.
 export const NOTE_W = 12
 export const NOTE_GAP = 6
@@ -29,7 +39,12 @@ export const NN_W = NN_CHIP + 10
 
 export function tableSize(table) {
   const longest = Math.max(
-    table.name.length + 2 + (table.comment ? (NOTE_W + NOTE_GAP) / CHAR : 0),
+    baseName(table).length +
+      2 +
+      (table.comment ? (NOTE_W + NOTE_GAP) / CHAR : 0) +
+      (schemaOf(table) !== null ? (schemaChipWidth(schemaOf(table)) + 12) / CHAR : 0) -
+      NN_W / CHAR, // o título não usa a coluna do NN
+
     ...table.columns.map(
       (c) => c.name.length + c.type.length + 4 + (c.comment ? (NOTE_W + NOTE_GAP) / CHAR : 0),
     ),

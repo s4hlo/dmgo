@@ -19,13 +19,18 @@ export function schemaOf(table) {
   return i === -1 ? null : table.name.slice(0, i)
 }
 
+// Chip "NN" (NOT NULL) e o espaço que ele reserva à direita da linha.
+export const NN_CHIP = 20
+export const NN_W = NN_CHIP + 10
+
 export function tableSize(table) {
   const longest = Math.max(
     table.name.length + 2,
     ...table.columns.map((c) => c.name.length + c.type.length + 4),
   )
   return {
-    width: Math.max(180, Math.round(longest * CHAR + 44)),
+    // +NN_W: coluna fixa à direita para o marcador NN (NOT NULL).
+    width: Math.max(180, Math.round(longest * CHAR + 44 + NN_W)),
     height: HEADER + Math.max(1, table.columns.length) * ROW + 4,
   }
 }

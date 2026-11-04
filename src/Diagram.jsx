@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   GROUP_LABEL,
   HEADER,
+  NN_CHIP,
+  NN_W,
   ROW,
   autoLayout,
   groupBoxes,
@@ -349,9 +351,15 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
                 >
                   {c.name}
                 </text>
-                <text className="col-type" x={width - 12} y={ROW / 2 + 4} textAnchor="end">
+                <text className="col-type" x={width - 12 - NN_W} y={ROW / 2 + 4} textAnchor="end">
                   {c.type}
                 </text>
+                {(c.notNull || c.pk) && (
+                  <g className="nn-chip" transform={`translate(${width - 8 - NN_CHIP} ${ROW / 2 - 6})`}>
+                    <rect width={NN_CHIP} height={12} rx={3} />
+                    <text x={NN_CHIP / 2} y={9} textAnchor="middle">NN</text>
+                  </g>
+                )}
               </g>
             ))}
           </g>

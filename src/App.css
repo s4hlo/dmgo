@@ -167,6 +167,16 @@ main {
   fill: var(--pk);
 }
 
+.nn-chip rect {
+  fill: var(--border);
+}
+
+.nn-chip text {
+  fill: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+}
+
 .badge.fk {
   fill: var(--fk);
 }

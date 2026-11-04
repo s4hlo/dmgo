@@ -250,7 +250,7 @@ function parseCreateTable(stmt, offset, notes) {
   const name = unquote(head[1])
   const body = parenBody(stmt, head[0].length - 1) ?? ''
 
-  const table = { name, columns: [], comment: notes.before(offset) }
+  const table = { name, columns: [], comment: notes.before(offset), start: offset, end: offset + stmt.length }
   const refs = []
   const pkCols = []
 
@@ -418,12 +418,20 @@ function parseView(stmt) {
 
 const baseKey = (name) => key(name.split('.').pop())
 
+// Linha (base 1) da posição `pos` no texto.
+export function lineOf(sql, pos) {
+  let line = 1
+  for (let i = 0; i < pos && i < sql.length; i++) if (sql[i] === '\n') line++
+  return line
+}
+
 export function parseSQL(sql) {
   const tables = new Map()
   const rawRefs = []
   const commentsOn = []
   const indexes = []
   const enums = []
+  const warnings = []
 
   const { code, comments } = scanComments(sql)
   const notes = {
@@ -431,35 +439,45 @@ export function parseSQL(sql) {
     after: (pos) => trailingComment(code, comments, pos),
   }
 
-  for (const { text: stmt, start } of splitTopLevelPos(code, ';')) {
+  for (const { text: stmt, start, end } of splitTopLevelPos(code, ';')) {
+    const at = { start, end }
+    const warn = (message) => warnings.push({ message, start, end })
     if (/^CREATE\s/i.test(stmt)) {
       const res = parseCreateTable(stmt, start, notes)
       if (!res) {
+        if (/^CREATE\b[^(]*?\bTABLE\b/i.test(stmt)) {
+          warn('Não entendi este CREATE TABLE')
+          continue
+        }
         const index = parseIndex(stmt)
-        if (index) indexes.push(index)
+        if (index) indexes.push({ ...index, ...at })
         const en = parseEnum(stmt)
         if (en) enums.push(en)
         const view = parseView(stmt)
         if (view) {
           view.comment = notes.before(start)
+          Object.assign(view, at)
+          if (tables.has(key(view.name))) warn(`Tabela "${view.name}" definida mais de uma vez`)
           tables.set(key(view.name), view)
         }
         continue
       }
+      if (tables.has(key(res.table.name))) warn(`Tabela "${res.table.name}" definida mais de uma vez`)
       tables.set(key(res.table.name), res.table)
-      rawRefs.push(...res.refs)
+      rawRefs.push(...res.refs.map((r) => ({ ...r, ...at })))
     } else if (/^ALTER\s/i.test(stmt)) {
       const res = parseAlterTable(stmt)
       if (!res) continue
-      rawRefs.push(...res.refs)
+      rawRefs.push(...res.refs.map((r) => ({ ...r, ...at })))
       const t = tables.get(key(res.table))
+      if (!t) warn(`Tabela "${res.table}" não encontrada`)
       t?.columns.push(...res.columns)
       for (const col of t?.columns ?? []) {
         if (res.pk.some((c) => key(c) === key(col.name))) col.pk = true
       }
     } else if (/^COMMENT\s/i.test(stmt)) {
       const res = parseCommentOn(stmt)
-      if (res) commentsOn.push(res)
+      if (res) commentsOn.push({ ...res, ...at })
     }
   }
 
@@ -471,10 +489,21 @@ export function parseSQL(sql) {
     )
   const findCol = (t, name) => t.columns.find((c) => key(c.name) === key(name))
 
+  const warnAt = (at, message) => warnings.push({ message, start: at.start, end: at.end })
+  const missingTable = (at, name) => warnAt(at, `Tabela "${name}" não encontrada`)
+  const missingCol = (at, t, name) => warnAt(at, `Coluna "${t.name}.${name}" não encontrada`)
+
   for (const ix of indexes) {
     const t = findTable(ix.table)
-    const col = t && ix.columns[0] && findCol(t, ix.columns[0])
-    if (!col) continue
+    if (!t) {
+      missingTable(ix, ix.table)
+      continue
+    }
+    const col = ix.columns[0] && findCol(t, ix.columns[0])
+    if (!col) {
+      if (ix.columns[0]) missingCol(ix, t, ix.columns[0])
+      continue
+    }
     col.indexed = true
     if (ix.unique && ix.columns.length === 1) col.unique = true
   }
@@ -489,11 +518,15 @@ export function parseSQL(sql) {
 
   for (const c of commentsOn) {
     const t = findTable(c.table)
-    if (!t) continue
+    if (!t) {
+      missingTable(c, c.table)
+      continue
+    }
     if (c.column === null) t.comment = c.text
     else {
       const col = findCol(t, c.column)
       if (col) col.comment = c.text
+      else missingCol(c, t, c.column)
     }
   }
 
@@ -501,10 +534,21 @@ export function parseSQL(sql) {
   for (const r of rawRefs) {
     const fromT = findTable(r.from.table)
     const toT = findTable(r.to.table)
-    if (!fromT || !toT || toT.view) continue
+    if (!fromT) continue // o ALTER já avisou
+    if (!toT || toT.view) {
+      missingTable(r, r.to.table)
+      continue
+    }
     const fromC = findCol(fromT, r.from.column)
+    if (!fromC) {
+      missingCol(r, fromT, r.from.column)
+      continue
+    }
     const toC = r.to.column ? findCol(toT, r.to.column) : toT.columns.find((c) => c.pk)
-    if (!fromC || !toC) continue
+    if (!toC) {
+      if (r.to.column) missingCol(r, toT, r.to.column)
+      continue
+    }
     fromC.fk = true
     refs.push({
       from: { table: fromT.name, column: fromC.name },
@@ -512,5 +556,6 @@ export function parseSQL(sql) {
     })
   }
 
-  return { tables: [...tables.values()], refs, enums }
+  warnings.sort((a, b) => a.start - b.start)
+  return { tables: [...tables.values()], refs, enums, warnings }
 }

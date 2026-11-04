@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { parseSQL } from './parser.js'
+import { lineOf, parseSQL } from './parser.js'
 
 const table = (schema, name) => schema.tables.find((t) => t.name === name)
 const col = (schema, tableName, name) => table(schema, tableName).columns.find((c) => c.name === name)
@@ -179,5 +179,73 @@ describe('VIEW', () => {
   test('view não vira alvo de FK', () => {
     const s = parseSQL('CREATE VIEW v AS SELECT 1 AS id; CREATE TABLE t (v_id INT REFERENCES v(id));')
     expect(s.refs).toEqual([])
+  })
+})
+
+describe('posições e avisos', () => {
+  test('start/end do comando no texto original, com comentário e CRLF antes', () => {
+    const sql = '-- x\r\n\r\nCREATE TABLE t (id INT);'
+    const t = parseSQL(sql).tables[0]
+    expect(sql.slice(t.start, t.start + 6)).toBe('CREATE')
+    expect(sql.slice(t.end - 1, t.end)).toBe(')')
+  })
+
+  test('FK para tabela inexistente', () => {
+    const sql = 'CREATE TABLE b (a_id INT REFERENCES nada(id));'
+    const s = parseSQL(sql)
+    expect(s.warnings.map((w) => w.message)).toEqual(['Tabela "nada" não encontrada'])
+    expect(s.warnings[0].start).toBe(0)
+    expect(s.warnings[0].end).toBe(sql.length - 1)
+  })
+
+  test('FK para coluna inexistente', () => {
+    const s = parseSQL('CREATE TABLE a (id INT); CREATE TABLE b (a_id INT REFERENCES a(xx));')
+    expect(s.warnings.map((w) => w.message)).toEqual(['Coluna "a.xx" não encontrada'])
+  })
+
+  test('FK declarada antes da tabela referenciada não gera aviso', () => {
+    const s = parseSQL('CREATE TABLE b (a_id INT REFERENCES a(id)); CREATE TABLE a (id INT PRIMARY KEY);')
+    expect(s.warnings).toEqual([])
+    expect(s.refs.length).toBe(1)
+  })
+
+  test('FK para view gera aviso', () => {
+    const s = parseSQL('CREATE VIEW v AS SELECT 1 AS id; CREATE TABLE t (v_id INT REFERENCES v(id));')
+    expect(s.warnings.map((w) => w.message)).toEqual(['Tabela "v" não encontrada'])
+  })
+
+  test('ADD COLUMN antes do CREATE TABLE', () => {
+    const s = parseSQL('ALTER TABLE z ADD COLUMN c INT; CREATE TABLE z (id INT);')
+    expect(s.warnings.map((w) => w.message)).toEqual(['Tabela "z" não encontrada'])
+  })
+
+  test('COMMENT ON e CREATE INDEX em tabela ou coluna inexistente', () => {
+    const s = parseSQL(`
+      CREATE TABLE t (id INT);
+      COMMENT ON TABLE nada IS 'x';
+      COMMENT ON COLUMN t.zz IS 'x';
+      CREATE INDEX ON t (yy);
+    `)
+    expect(s.warnings.map((w) => w.message)).toEqual([
+      'Tabela "nada" não encontrada',
+      'Coluna "t.zz" não encontrada',
+      'Coluna "t.yy" não encontrada',
+    ])
+  })
+
+  test('tabela duplicada mantém a última', () => {
+    const s = parseSQL('CREATE TABLE t (a INT); CREATE TABLE t (b INT);')
+    expect(s.warnings.map((w) => w.message)).toEqual(['Tabela "t" definida mais de uma vez'])
+    expect(s.tables[0].columns.map((c) => c.name)).toEqual(['b'])
+  })
+
+  test('CREATE TABLE que não casa', () => {
+    const s = parseSQL('CREATE TABLE (id INT);')
+    expect(s.warnings.map((w) => w.message)).toEqual(['Não entendi este CREATE TABLE'])
+  })
+
+  test('lineOf é base 1', () => {
+    expect(lineOf('a\nb\nc', 4)).toBe(3)
+    expect(lineOf('a\nb', 0)).toBe(1)
   })
 })

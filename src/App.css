@@ -42,6 +42,12 @@ header button:hover {
   border-color: var(--accent);
 }
 
+header button.toggle[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
 .groups {
   display: flex;
   align-items: center;

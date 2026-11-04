@@ -140,7 +140,7 @@ const zoomAt = (factor, px, py) => (v) => {
   return { k, x: px - ((px - v.x) * k) / v.k, y: py - ((py - v.y) * k) / v.k }
 }
 
-export default function Diagram({ schema, schemas, grouped, positions, onMove }) {
+export default function Diagram({ schema, schemas, grouped, schemaColors, positions, onMove }) {
   const svgRef = useRef(null)
   const wrapRef = useRef(null)
   const drag = useRef(null)
@@ -239,7 +239,7 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
 
   const colorOf = (table) => {
     const s = schemaOf(table)
-    return s !== null && grouped.has(s) ? schemaColor(schemas, s) : undefined
+    return s !== null && (schemaColors || grouped.has(s)) ? schemaColor(schemas, s) : undefined
   }
 
   const rects = [...layout.entries()].map(([k, l]) => ({

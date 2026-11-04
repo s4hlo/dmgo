@@ -79,6 +79,7 @@ export default function App() {
   const [sql, setSql] = useState(() => load('sql', SAMPLE))
   const [positions, setPositions] = useState(() => load('positions', {}))
   const [groupedList, setGroupedList] = useState(() => load('groups', []))
+  const [schemaColors, setSchemaColors] = useState(() => load('schemaColors', false))
 
   const schema = useMemo(() => parseSQL(sql), [sql])
   const schemas = useMemo(
@@ -90,6 +91,7 @@ export default function App() {
   useEffect(() => save('sql', sql), [sql])
   useEffect(() => save('positions', positions), [positions])
   useEffect(() => save('groups', groupedList), [groupedList])
+  useEffect(() => save('schemaColors', schemaColors), [schemaColors])
 
   // Agrupar/desagrupar muda o layout, então as tabelas são reorganizadas.
   const toggleGroup = (s) => {
@@ -114,6 +116,17 @@ export default function App() {
           {schema.tables.length} tabela{schema.tables.length === 1 ? '' : 's'} ·{' '}
           {schema.refs.length} relaç{schema.refs.length === 1 ? 'ão' : 'ões'}
         </span>
+        {schemas.length > 0 && (
+          <button
+            type="button"
+            className="toggle"
+            aria-pressed={schemaColors}
+            title="Colorir as tabelas pelo schema"
+            onClick={() => setSchemaColors((v) => !v)}
+          >
+            Cores por schema
+          </button>
+        )}
         {schemas.length > 0 && (
           <div className="groups" role="group" aria-label="Agrupar por schema">
             <span>Agrupar:</span>
@@ -150,6 +163,7 @@ export default function App() {
           schema={schema}
           schemas={schemas}
           grouped={grouped}
+          schemaColors={schemaColors}
           positions={positions}
           onMove={(updates) => setPositions((p) => ({ ...p, ...updates }))}
         />

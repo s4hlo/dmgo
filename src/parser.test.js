@@ -156,3 +156,28 @@ describe('INDEX e ENUM', () => {
     expect(s.enums).toEqual([{ name: 'public.mood', values: ['ok', 'sad'] }])
   })
 })
+
+describe('VIEW', () => {
+  test('colunas vêm da lista do SELECT', () => {
+    const s = parseSQL('CREATE VIEW v AS SELECT u.id, u.name AS nome, count(*) AS total FROM u')
+    expect(table(s, 'v').view).toBe(true)
+    expect(table(s, 'v').columns.map((c) => c.name)).toEqual(['id', 'nome', 'total'])
+    expect(col(s, 'v', 'id')).toMatchObject({ type: '', pk: false, notNull: false, default: null, indexed: false, enumValues: null })
+  })
+
+  test('OR REPLACE com schema e SELECT *', () => {
+    const s = parseSQL('CREATE OR REPLACE VIEW s.v AS SELECT * FROM t')
+    expect(table(s, 's.v').columns.map((c) => c.name)).toEqual(['*'])
+  })
+
+  test('MATERIALIZED VIEW', () => {
+    const s = parseSQL('CREATE MATERIALIZED VIEW m AS SELECT DISTINCT a FROM t')
+    expect(table(s, 'm')).toMatchObject({ view: true })
+    expect(table(s, 'm').columns.map((c) => c.name)).toEqual(['a'])
+  })
+
+  test('view não vira alvo de FK', () => {
+    const s = parseSQL('CREATE VIEW v AS SELECT 1 AS id; CREATE TABLE t (v_id INT REFERENCES v(id));')
+    expect(s.refs).toEqual([])
+  })
+})

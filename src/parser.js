@@ -359,6 +359,63 @@ function parseEnum(stmt) {
   return { name: unquote(m[1]), values }
 }
 
+const VIEW_RE = new RegExp(
+  String.raw`^CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:TEMP|TEMPORARY|MATERIALIZED)\s+)?VIEW\s+(?:IF\s+NOT\s+EXISTS\s+)?(${QUALIFIED})(?:\s*\([^)]*\))?\s+AS\s+`,
+  'i',
+)
+
+// Posição de `word` no nível zero de parênteses e fora de strings (ou -1).
+function topLevelWord(str, word) {
+  const re = new RegExp(String.raw`^${word}\b`, 'i')
+  let depth = 0
+  let quote = null
+  for (let i = 0; i < str.length; i++) {
+    const c = str[i]
+    if (quote) {
+      if (c === quote) quote = null
+      continue
+    }
+    if (c === "'" || c === '"' || c === '`') quote = c
+    else if (c === '(') depth++
+    else if (c === ')') depth--
+    else if (depth === 0 && !/[\w$]/.test(str[i - 1] ?? '') && re.test(str.slice(i))) return i
+  }
+  return -1
+}
+
+// Nome da coluna de um item do SELECT: alias, senão o último identificador.
+function selectItemName(item) {
+  const alias = item.match(new RegExp(String.raw`(?:\bAS\s+|[\s)])(${IDENT})$`, 'i'))
+  if (alias && !/^(AS)$/i.test(alias[1])) return unquote(alias[1])
+  if (/(^|\.)\*$/.test(item)) return '*'
+  if (new RegExp(`^${QUALIFIED}$`).test(item)) return unquote(item).split('.').pop()
+  return item.replace(/\s+/g, ' ')
+}
+
+// CREATE VIEW: vira uma "tabela" tracejada com as colunas do SELECT.
+function parseView(stmt) {
+  const m = stmt.match(VIEW_RE)
+  if (!m) return null
+  let body = stmt.slice(m[0].length).replace(/^\(\s*/, '')
+  const sel = body.match(/^SELECT\s+(?:DISTINCT\s+(?:ON\s*\([^)]*\)\s*)?|ALL\s+)?/i)
+  if (!sel) return { name: unquote(m[1]), view: true, columns: [] }
+  body = body.slice(sel[0].length)
+  const from = topLevelWord(body, 'FROM')
+  const list = from === -1 ? body : body.slice(0, from)
+  const columns = splitTopLevel(list, ',').map((item) => ({
+    name: selectItemName(item),
+    type: '',
+    pk: false,
+    notNull: false,
+    unique: false,
+    default: null,
+    indexed: false,
+    enumValues: null,
+    comment: null,
+  }))
+  return { name: unquote(m[1]), view: true, columns }
+}
+
 const baseKey = (name) => key(name.split('.').pop())
 
 export function parseSQL(sql) {
@@ -382,6 +439,11 @@ export function parseSQL(sql) {
         if (index) indexes.push(index)
         const en = parseEnum(stmt)
         if (en) enums.push(en)
+        const view = parseView(stmt)
+        if (view) {
+          view.comment = notes.before(start)
+          tables.set(key(view.name), view)
+        }
         continue
       }
       tables.set(key(res.table.name), res.table)
@@ -439,7 +501,7 @@ export function parseSQL(sql) {
   for (const r of rawRefs) {
     const fromT = findTable(r.from.table)
     const toT = findTable(r.to.table)
-    if (!fromT || !toT) continue
+    if (!fromT || !toT || toT.view) continue
     const fromC = findCol(fromT, r.from.column)
     const toC = r.to.column ? findCol(toT, r.to.column) : toT.columns.find((c) => c.pk)
     if (!fromC || !toC) continue

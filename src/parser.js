@@ -29,6 +29,33 @@ export function unquote(name) {
 
 const key = (name) => name.toLowerCase()
 
+// Conteúdo de uma string SQL ('it''s' → it's).
+const sqlString = (raw) => raw.slice(1, -1).replace(/''/g, "'")
+const STRING = String.raw`'(?:[^']|'')*'`
+
+// Valor do DEFAULT: vai até a próxima palavra-chave de coluna fora de parênteses e strings.
+function defaultValue(rest) {
+  const m = rest.match(/\bDEFAULT\s+/i)
+  if (!m) return null
+  const from = m.index + m[0].length
+  const stop = new RegExp(String.raw`^\s+(?:${COLUMN_KEYWORDS})\b`, 'i')
+  let depth = 0
+  let quote = null
+  let i = from
+  for (; i < rest.length; i++) {
+    const c = rest[i]
+    if (quote) {
+      if (c === quote) quote = null
+      continue
+    }
+    if (c === "'" || c === '"') quote = c
+    else if (c === '(') depth++
+    else if (c === ')') depth--
+    else if (depth === 0 && /\s/.test(c) && stop.test(rest.slice(i))) break
+  }
+  return rest.slice(from, i).replace(/\s+/g, ' ').trim() || null
+}
+
 // Texto de um comentário sem os delimitadores ("--", "/*", "*/" e "*" no início das linhas).
 function commentText(raw) {
   if (raw.startsWith('--')) return raw.slice(2).trim()
@@ -191,7 +218,10 @@ function parseColumn(item, table) {
     pk: /\bPRIMARY\s+KEY\b/i.test(rest),
     notNull: /\bNOT\s+NULL\b/i.test(rest),
     unique: /\bUNIQUE\b/i.test(rest),
+    default: defaultValue(rest),
   }
+  const inline = rest.match(new RegExp(String.raw`\bCOMMENT\s+(${STRING})`, 'i'))
+  if (inline) column.comment = sqlString(inline[1])
 
   const refMatch = rest.match(
     new RegExp(String.raw`\bREFERENCES\s+(${QUALIFIED})\s*(?:\(\s*(${IDENT})\s*\))?`, 'i'),
@@ -239,7 +269,7 @@ function parseCreateTable(stmt, offset, notes) {
     } else {
       const parsed = parseColumn(item, name)
       if (!parsed) continue
-      parsed.column.comment =
+      parsed.column.comment ??=
         notes.before(bodyStart + part.start) ?? notes.after(bodyStart + part.end)
       table.columns.push(parsed.column)
       if (parsed.ref) refs.push(parsed.ref)
@@ -263,19 +293,44 @@ function parseAlterTable(stmt) {
   const table = unquote(head[1])
   const refs = []
   const pk = []
+  const columns = []
   for (let action of splitTopLevel(stmt.slice(head[0].length), ',')) {
+    const isAdd = /^ADD\s/i.test(action)
     action = action
       .replace(/^ADD\s+/i, '')
       .replace(new RegExp(`^CONSTRAINT\\s+${IDENT}\\s+`, 'i'), '')
     if (/^FOREIGN\s+KEY\b/i.test(action)) refs.push(...parseForeignKey(action, table))
     else if (/^PRIMARY\s+KEY\b/i.test(action)) pk.push(...identList(parenBody(action) ?? ''))
+    else if (isAdd && !/^(UNIQUE|CHECK|INDEX|KEY|EXCLUDE|FULLTEXT|SPATIAL)\b/i.test(action)) {
+      const parsed = parseColumn(action.replace(/^COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?/i, ''), table)
+      if (!parsed) continue
+      parsed.column.comment ??= null
+      columns.push(parsed.column)
+      if (parsed.ref) refs.push(parsed.ref)
+    }
   }
-  return { table, refs, pk }
+  return { table, refs, pk, columns }
+}
+
+const COMMENT_ON_RE = new RegExp(
+  String.raw`^COMMENT\s+ON\s+(TABLE|COLUMN)\s+(${QUALIFIED})\s+IS\s+(${STRING}|NULL)\s*$`,
+  'i',
+)
+
+function parseCommentOn(stmt) {
+  const m = stmt.match(COMMENT_ON_RE)
+  if (!m) return null
+  const text = /^NULL$/i.test(m[3]) ? null : sqlString(m[3])
+  const name = unquote(m[2])
+  if (m[1].toUpperCase() === 'TABLE') return { table: name, column: null, text }
+  const i = name.lastIndexOf('.')
+  return { table: name.slice(0, i), column: name.slice(i + 1), text }
 }
 
 export function parseSQL(sql) {
   const tables = new Map()
   const rawRefs = []
+  const commentsOn = []
 
   const { code, comments } = scanComments(sql)
   const notes = {
@@ -294,9 +349,13 @@ export function parseSQL(sql) {
       if (!res) continue
       rawRefs.push(...res.refs)
       const t = tables.get(key(res.table))
+      t?.columns.push(...res.columns)
       for (const col of t?.columns ?? []) {
         if (res.pk.some((c) => key(c) === key(col.name))) col.pk = true
       }
+    } else if (/^COMMENT\s/i.test(stmt)) {
+      const res = parseCommentOn(stmt)
+      if (res) commentsOn.push(res)
     }
   }
 
@@ -307,6 +366,16 @@ export function parseSQL(sql) {
       (t) => key(t.name.split('.').pop()) === key(name.split('.').pop()),
     )
   const findCol = (t, name) => t.columns.find((c) => key(c.name) === key(name))
+
+  for (const c of commentsOn) {
+    const t = findTable(c.table)
+    if (!t) continue
+    if (c.column === null) t.comment = c.text
+    else {
+      const col = findCol(t, c.column)
+      if (col) col.comment = c.text
+    }
+  }
 
   const refs = []
   for (const r of rawRefs) {

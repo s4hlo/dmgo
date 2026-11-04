@@ -80,3 +80,46 @@ CREATE TABLE u (
     expect(s.tables.map((t) => t.name)).toEqual(['t'])
   })
 })
+
+describe('DEFAULT, COMMENT e ADD COLUMN', () => {
+  test('DEFAULT simples, com string e com parênteses', () => {
+    const s = parseSQL(`CREATE TABLE t (
+      a TIMESTAMP DEFAULT now(),
+      b TEXT DEFAULT 'a b' NOT NULL,
+      c INT DEFAULT (1 + 2),
+      d INT
+    )`)
+    expect(col(s, 't', 'a').default).toBe('now()')
+    expect(col(s, 't', 'b')).toMatchObject({ default: "'a b'", notNull: true, type: 'TEXT' })
+    expect(col(s, 't', 'c').default).toBe('(1 + 2)')
+    expect(col(s, 't', 'd').default).toBeNull()
+  })
+
+  test('COMMENT ON TABLE/COLUMN tem prioridade e desfaz aspas duplicadas', () => {
+    const s = parseSQL(`
+      -- antigo
+      CREATE TABLE auth.users (email TEXT);
+      COMMENT ON TABLE auth.users IS 'Pessoas';
+      COMMENT ON COLUMN auth.users.email IS 'it''s';
+    `)
+    expect(table(s, 'auth.users').comment).toBe('Pessoas')
+    expect(col(s, 'auth.users', 'email').comment).toBe("it's")
+  })
+
+  test('COMMENT inline do MySQL', () => {
+    const s = parseSQL("CREATE TABLE t (email TEXT COMMENT 'Contato')")
+    expect(col(s, 't', 'email')).toMatchObject({ comment: 'Contato', type: 'TEXT' })
+  })
+
+  test('ALTER TABLE ADD [COLUMN]', () => {
+    const s = parseSQL(`
+      CREATE TABLE a (id INT PRIMARY KEY);
+      CREATE TABLE t (id INT);
+      ALTER TABLE t ADD COLUMN x INT NOT NULL REFERENCES a(id);
+      ALTER TABLE t ADD y TEXT;
+    `)
+    expect(table(s, 't').columns.map((c) => c.name)).toEqual(['id', 'x', 'y'])
+    expect(col(s, 't', 'x').notNull).toBe(true)
+    expect(s.refs).toEqual([{ from: { table: 't', column: 'x' }, to: { table: 'a', column: 'id' } }])
+  })
+})

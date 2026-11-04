@@ -1,0 +1,82 @@
+import { describe, expect, test } from 'bun:test'
+import { parseSQL } from './parser.js'
+
+const table = (schema, name) => schema.tables.find((t) => t.name === name)
+const col = (schema, tableName, name) => table(schema, tableName).columns.find((c) => c.name === name)
+
+describe('comportamento atual', () => {
+  test('tabela com PK, NOT NULL e UNIQUE', () => {
+    const s = parseSQL('CREATE TABLE u (id SERIAL PRIMARY KEY, email VARCHAR(255) NOT NULL UNIQUE)')
+    expect(s.tables[0].columns).toMatchObject([
+      { name: 'id', type: 'SERIAL', pk: true, notNull: false, unique: false },
+      { name: 'email', type: 'VARCHAR(255)', pk: false, notNull: true, unique: true },
+    ])
+  })
+
+  test('FK inline e FOREIGN KEY de tabela', () => {
+    const s = parseSQL(`
+      CREATE TABLE a (id INT PRIMARY KEY);
+      CREATE TABLE b (a_id INT REFERENCES a(id));
+      CREATE TABLE c (a_id INT, FOREIGN KEY (a_id) REFERENCES a(id));
+    `)
+    expect(s.refs).toEqual([
+      { from: { table: 'b', column: 'a_id' }, to: { table: 'a', column: 'id' } },
+      { from: { table: 'c', column: 'a_id' }, to: { table: 'a', column: 'id' } },
+    ])
+    expect(col(s, 'b', 'a_id').fk).toBe(true)
+  })
+
+  test('ALTER TABLE ONLY ... ADD CONSTRAINT ... FOREIGN KEY', () => {
+    const s = parseSQL(`
+      CREATE TABLE public.a (id integer NOT NULL);
+      CREATE TABLE public.b (a_id integer);
+      ALTER TABLE ONLY public.a ADD CONSTRAINT a_pkey PRIMARY KEY (id);
+      ALTER TABLE ONLY public.b ADD CONSTRAINT b_a_fk FOREIGN KEY (a_id) REFERENCES public.a(id);
+    `)
+    expect(s.refs).toEqual([
+      { from: { table: 'public.b', column: 'a_id' }, to: { table: 'public.a', column: 'id' } },
+    ])
+    expect(col(s, 'public.a', 'id').pk).toBe(true)
+  })
+
+  test('PK composta', () => {
+    const s = parseSQL('CREATE TABLE pt (post_id INT, tag_id INT, PRIMARY KEY (post_id, tag_id))')
+    expect(s.tables[0].columns.map((c) => c.pk)).toEqual([true, true])
+  })
+
+  test('nomes com aspas, crases e colchetes', () => {
+    const s = parseSQL(`
+      CREATE TABLE "Auth"."Users" (id INT);
+      CREATE TABLE \`x\` (id INT);
+      CREATE TABLE [y] (id INT);
+    `)
+    expect(s.tables.map((t) => t.name)).toEqual(['Auth.Users', 'x', 'y'])
+  })
+
+  test('referência sem schema acha tabela com schema', () => {
+    const s = parseSQL(`
+      CREATE TABLE public.users (id INT PRIMARY KEY);
+      CREATE TABLE posts (user_id INT REFERENCES users(id));
+    `)
+    expect(s.refs).toEqual([
+      { from: { table: 'posts', column: 'user_id' }, to: { table: 'public.users', column: 'id' } },
+    ])
+  })
+
+  test('comentários -- acima e no fim da linha', () => {
+    const s = parseSQL(`-- Pessoas
+CREATE TABLE u (
+  -- chave
+  id INT,
+  name TEXT -- nome completo
+);`)
+    expect(s.tables[0].comment).toBe('Pessoas')
+    expect(col(s, 'u', 'id').comment).toBe('chave')
+    expect(col(s, 'u', 'name').comment).toBe('nome completo')
+  })
+
+  test('ignora o que não entende', () => {
+    const s = parseSQL('CREATE FUNCTION f() RETURNS int AS $$ SELECT 1 $$ LANGUAGE sql; CREATE TABLE t (id INT);')
+    expect(s.tables.map((t) => t.name)).toEqual(['t'])
+  })
+})

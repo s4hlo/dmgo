@@ -111,6 +111,17 @@ function edgePath(a, b, obstacles) {
   ])
 }
 
+const MIN_ZOOM = 0.2
+const MAX_ZOOM = 3
+const FIT_PAD = 40
+const clampZoom = (k) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, k))
+
+// Multiplica o zoom por `factor` mantendo fixo o ponto (px, py) da tela.
+const zoomAt = (factor, px, py) => (v) => {
+  const k = clampZoom(v.k * factor)
+  return { k, x: px - ((px - v.x) * k) / v.k, y: py - ((py - v.y) * k) / v.k }
+}
+
 export default function Diagram({ schema, schemas, grouped, positions, onMove }) {
   const svgRef = useRef(null)
   const drag = useRef(null)
@@ -136,16 +147,30 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
     const onWheel = (e) => {
       e.preventDefault()
       const rect = svg.getBoundingClientRect()
-      const px = e.clientX - rect.left
-      const py = e.clientY - rect.top
-      setView((v) => {
-        const k = Math.min(3, Math.max(0.2, v.k * Math.exp(-e.deltaY * 0.0015)))
-        return { k, x: px - ((px - v.x) * k) / v.k, y: py - ((py - v.y) * k) / v.k }
-      })
+      setView(zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - rect.left, e.clientY - rect.top))
     }
     svg.addEventListener('wheel', onWheel, { passive: false })
     return () => svg.removeEventListener('wheel', onWheel)
   }, [])
+
+  // Zoom pelos botões: centrado no meio do canvas.
+  const zoomCenter = (factor) => {
+    const { width, height } = svgRef.current.getBoundingClientRect()
+    setView(zoomAt(factor, width / 2, height / 2))
+  }
+
+  // Enquadra todas as tabelas (e caixas de grupo) no canvas, sem passar de 100%.
+  const fit = () => {
+    const items = [...layout.values(), ...groups]
+    if (items.length === 0) return setView({ x: 0, y: 0, k: 1 })
+    const x1 = Math.min(...items.map((l) => l.x))
+    const y1 = Math.min(...items.map((l) => l.y))
+    const x2 = Math.max(...items.map((l) => l.x + l.width))
+    const y2 = Math.max(...items.map((l) => l.y + l.height))
+    const { width, height } = svgRef.current.getBoundingClientRect()
+    const k = clampZoom(Math.min(1, (width - FIT_PAD * 2) / (x2 - x1), (height - FIT_PAD * 2) / (y2 - y1)))
+    setView({ k, x: (width - (x2 - x1) * k) / 2 - x1 * k, y: (height - (y2 - y1) * k) / 2 - y1 * k })
+  }
 
   // `keys`: tabelas a mover (uma tabela ou todas de um grupo); null = mover o canvas.
   const onPointerDown = (e, keys) => {
@@ -253,124 +278,144 @@ export default function Diagram({ schema, schemas, grouped, positions, onMove })
   const ordered = [...edges.filter((e) => !e.active), ...edges.filter((e) => e.active)]
 
   return (
-    <svg
-      ref={svgRef}
-      className="diagram"
-      onPointerDown={(e) => onPointerDown(e, null)}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
-    >
-      <defs>
-        <pattern
-          id="grid"
-          width={24 * view.k}
-          height={24 * view.k}
-          x={view.x}
-          y={view.y}
-          patternUnits="userSpaceOnUse"
-        >
-          <circle cx={1} cy={1} r={1} className="grid-dot" />
-        </pattern>
-      </defs>
-      <rect width="100%" height="100%" fill="url(#grid)" />
-
-      <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
-        {groups.map((g) => (
-          <g
-            key={g.schema}
-            className="group"
-            style={{ '--group': schemaColor(schemas, g.schema) }}
-            onPointerDown={(e) => onPointerDown(e, g.members)}
+    <div className="diagram-wrap">
+      <svg
+        ref={svgRef}
+        className="diagram"
+        onPointerDown={(e) => onPointerDown(e, null)}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        <defs>
+          <pattern
+            id="grid"
+            width={24 * view.k}
+            height={24 * view.k}
+            x={view.x}
+            y={view.y}
+            patternUnits="userSpaceOnUse"
           >
-            <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={10} />
-            <text x={g.x + 14} y={g.y + GROUP_LABEL / 2 + 9}>
-              {g.schema}
-            </text>
-          </g>
-        ))}
+            <circle cx={1} cy={1} r={1} className="grid-dot" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#grid)" />
 
-        {ordered.map(({ id, d, a, b, active, many, optional }) => (
-          <g
-            key={id}
-            className={`edge${active ? ' active' : ''}`}
-            onPointerEnter={() => setHoverEdge(id)}
-            onPointerLeave={() => setHoverEdge(null)}
-          >
-            <path className="edge-hit" d={d} />
-            <path d={d} />
-            <EndMarker p={a} many={many} optional />
-            <EndMarker p={b} many={false} optional={optional} />
-          </g>
-        ))}
+        <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
+          {groups.map((g) => (
+            <g
+              key={g.schema}
+              className="group"
+              style={{ '--group': schemaColor(schemas, g.schema) }}
+              onPointerDown={(e) => onPointerDown(e, g.members)}
+            >
+              <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={10} />
+              <text x={g.x + 14} y={g.y + GROUP_LABEL / 2 + 9}>
+                {g.schema}
+              </text>
+            </g>
+          ))}
 
-        {[...layout.entries()].map(([k, { table, x, y, width, height }]) => (
-          <g
-            key={k}
-            className={`table${hover === k || linkedTables.has(k) ? ' active' : ''}`}
-            transform={`translate(${x} ${y})`}
-            onPointerDown={(e) => onPointerDown(e, [k])}
-            onPointerEnter={() => setHover(k)}
-            onPointerLeave={() => setHover(null)}
-          >
-            <rect className="table-body" width={width} height={height} rx={6} />
-            <path
-              className="table-header"
-              style={{ fill: colorOf(table) }}
-              d={`M0 6 a6 6 0 0 1 6 -6 h${width - 12} a6 6 0 0 1 6 6 v${HEADER - 6} h${-width} z`}
-            />
-            <text className="table-name" x={12} y={HEADER / 2 + 5}>
-              {table.name}
-            </text>
-            {table.columns.map((c, i) => (
-              <g
-                key={c.name}
-                className={linked.has(`${k}.${c.name}`) ? 'linked' : undefined}
-                transform={`translate(0 ${HEADER + i * ROW})`}
-              >
-                {linked.has(`${k}.${c.name}`) && (
-                  <rect className="col-hl" x={1} width={width - 2} height={ROW} />
-                )}
-                {i > 0 && <line className="row-sep" x1={0} x2={width} y1={0} y2={0} />}
-                {c.pk && c.fk ? (
-                  <>
-                    <text className="badge pk" x={8} y={ROW / 2 - 1}>PK</text>
-                    <text className="badge fk" x={8} y={ROW / 2 + 9}>FK</text>
-                  </>
-                ) : (
-                  (c.pk || c.fk) && (
-                    <text className={c.pk ? 'badge pk' : 'badge fk'} x={8} y={ROW / 2 + 4}>
-                      {c.pk ? 'PK' : 'FK'}
-                    </text>
-                  )
-                )}
-                <text
-                  className={`col-name${c.pk ? ' pk' : ''}`}
-                  x={32}
-                  y={ROW / 2 + 4}
+          {ordered.map(({ id, d, a, b, active, many, optional }) => (
+            <g
+              key={id}
+              className={`edge${active ? ' active' : ''}`}
+              onPointerEnter={() => setHoverEdge(id)}
+              onPointerLeave={() => setHoverEdge(null)}
+            >
+              <path className="edge-hit" d={d} />
+              <path d={d} />
+              <EndMarker p={a} many={many} optional />
+              <EndMarker p={b} many={false} optional={optional} />
+            </g>
+          ))}
+
+          {[...layout.entries()].map(([k, { table, x, y, width, height }]) => (
+            <g
+              key={k}
+              className={`table${hover === k || linkedTables.has(k) ? ' active' : ''}`}
+              transform={`translate(${x} ${y})`}
+              onPointerDown={(e) => onPointerDown(e, [k])}
+              onPointerEnter={() => setHover(k)}
+              onPointerLeave={() => setHover(null)}
+            >
+              <rect className="table-body" width={width} height={height} rx={6} />
+              <path
+                className="table-header"
+                style={{ fill: colorOf(table) }}
+                d={`M0 6 a6 6 0 0 1 6 -6 h${width - 12} a6 6 0 0 1 6 6 v${HEADER - 6} h${-width} z`}
+              />
+              <text className="table-name" x={12} y={HEADER / 2 + 5}>
+                {table.name}
+              </text>
+              {table.columns.map((c, i) => (
+                <g
+                  key={c.name}
+                  className={linked.has(`${k}.${c.name}`) ? 'linked' : undefined}
+                  transform={`translate(0 ${HEADER + i * ROW})`}
                 >
-                  {c.name}
-                </text>
-                <text className="col-type" x={width - 12 - NN_W} y={ROW / 2 + 4} textAnchor="end">
-                  {c.type}
-                </text>
-                {(c.notNull || c.pk) && (
-                  <g className="nn-chip" transform={`translate(${width - 8 - NN_CHIP} ${ROW / 2 - 6})`}>
-                    <rect width={NN_CHIP} height={12} rx={3} />
-                    <text x={NN_CHIP / 2} y={9} textAnchor="middle">NN</text>
-                  </g>
-                )}
-              </g>
-            ))}
-          </g>
-        ))}
-      </g>
+                  {linked.has(`${k}.${c.name}`) && (
+                    <rect className="col-hl" x={1} width={width - 2} height={ROW} />
+                  )}
+                  {i > 0 && <line className="row-sep" x1={0} x2={width} y1={0} y2={0} />}
+                  {c.pk && c.fk ? (
+                    <>
+                      <text className="badge pk" x={8} y={ROW / 2 - 1}>PK</text>
+                      <text className="badge fk" x={8} y={ROW / 2 + 9}>FK</text>
+                    </>
+                  ) : (
+                    (c.pk || c.fk) && (
+                      <text className={c.pk ? 'badge pk' : 'badge fk'} x={8} y={ROW / 2 + 4}>
+                        {c.pk ? 'PK' : 'FK'}
+                      </text>
+                    )
+                  )}
+                  <text
+                    className={`col-name${c.pk ? ' pk' : ''}`}
+                    x={32}
+                    y={ROW / 2 + 4}
+                  >
+                    {c.name}
+                  </text>
+                  <text className="col-type" x={width - 12 - NN_W} y={ROW / 2 + 4} textAnchor="end">
+                    {c.type}
+                  </text>
+                  {(c.notNull || c.pk) && (
+                    <g className="nn-chip" transform={`translate(${width - 8 - NN_CHIP} ${ROW / 2 - 6})`}>
+                      <rect width={NN_CHIP} height={12} rx={3} />
+                      <text x={NN_CHIP / 2} y={9} textAnchor="middle">NN</text>
+                    </g>
+                  )}
+                </g>
+              ))}
+            </g>
+          ))}
+        </g>
 
-      {schema.tables.length === 0 && (
-        <text className="empty" x="50%" y="50%" textAnchor="middle">
-          Escreva um CREATE TABLE no editor
-        </text>
-      )}
-    </svg>
+        {schema.tables.length === 0 && (
+          <text className="empty" x="50%" y="50%" textAnchor="middle">
+            Escreva um CREATE TABLE no editor
+          </text>
+        )}
+      </svg>
+
+      <div className="zoom-bar" role="toolbar" aria-label="Navegação do diagrama">
+        <button type="button" onClick={() => zoomCenter(1 / 1.2)} disabled={view.k <= MIN_ZOOM} title="Diminuir zoom">
+          −
+        </button>
+        <button type="button" className="zoom-level" onClick={() => zoomCenter(1 / view.k)} title="Voltar para 100%">
+          {Math.round(view.k * 100)}%
+        </button>
+        <button type="button" onClick={() => zoomCenter(1.2)} disabled={view.k >= MAX_ZOOM} title="Aumentar zoom">
+          +
+        </button>
+        <span className="zoom-sep" />
+        <button type="button" onClick={fit} title="Centralizar diagrama">
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+            <path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9" />
+          </svg>
+        </button>
+      </div>
+    </div>
   )
 }

@@ -1,0 +1,192 @@
+// Medidas e layout automático do diagrama.
+
+export const HEADER = 34
+export const ROW = 26
+const CHAR = 7.8 // largura aproximada de um caractere em 13px monospace
+const GAP_X = 120
+const GAP_Y = 48
+const MARGIN = 40
+
+// Espaço interno da área de um grupo e altura do rótulo com o nome do schema.
+export const GROUP_PAD = 20
+export const GROUP_LABEL = 26
+
+export const key = (name) => name.toLowerCase()
+
+// "auth.users" → "auth"; tabela sem schema → null.
+export function schemaOf(table) {
+  const i = table.name.lastIndexOf('.')
+  return i === -1 ? null : table.name.slice(0, i)
+}
+
+export function tableSize(table) {
+  const longest = Math.max(
+    table.name.length + 2,
+    ...table.columns.map((c) => c.name.length + c.type.length + 4),
+  )
+  return {
+    width: Math.max(180, Math.round(longest * CHAR + 44)),
+    height: HEADER + Math.max(1, table.columns.length) * ROW + 4,
+  }
+}
+
+// Layout em camadas de nós genéricos ({ id, width, height }) ligados por
+// `links` ([de, para]). Quem é referenciado fica à esquerda e quem referencia
+// vai para a direita. Dentro de cada camada, a ordem segue a altura média dos
+// "pais", o que reduz cruzamentos. Retorna { id: { x, y } } a partir de (0, 0).
+function layered(nodes, links) {
+  const parents = new Map(nodes.map((n) => [n.id, new Set()]))
+  for (const [from, to] of links) {
+    if (from !== to && parents.has(to)) parents.get(from)?.add(to)
+  }
+
+  const depth = new Map()
+  const visiting = new Set()
+  const visit = (id) => {
+    if (depth.has(id)) return depth.get(id)
+    if (visiting.has(id)) return 0 // ciclo: corta aqui
+    visiting.add(id)
+    let d = 0
+    for (const p of parents.get(id)) d = Math.max(d, visit(p) + 1)
+    visiting.delete(id)
+    depth.set(id, d)
+    return d
+  }
+  for (const n of nodes) visit(n.id)
+
+  // Nós que não apontam para ninguém vão para a camada logo antes do primeiro
+  // nó que os usa, evitando linhas longas atravessando camadas.
+  for (const [id, ps] of parents) {
+    if (ps.size) continue
+    const childDepths = [...parents].filter(([, cps]) => cps.has(id)).map(([c]) => depth.get(c))
+    if (childDepths.length) depth.set(id, Math.min(...childDepths) - 1)
+  }
+
+  const layers = []
+  for (const n of nodes) (layers[depth.get(n.id)] ??= []).push(n)
+
+  const out = {}
+  let x = 0
+  for (const layer of layers.filter(Boolean)) {
+    const center = (n) => {
+      const ys = [...parents.get(n.id)]
+        .map((p) => out[p])
+        .filter(Boolean)
+        .map((p) => p.y + p.height / 2)
+      // Sem pais já posicionados: vai para o fim da camada.
+      return ys.length ? ys.reduce((a, b) => a + b) / ys.length : Infinity
+    }
+    const ordered = layer
+      .map((n, i) => ({ n, i, c: center(n) }))
+      .sort((a, b) => a.c - b.c || a.i - b.i)
+
+    let y = 0
+    let width = 0
+    for (const { n } of ordered) {
+      out[n.id] = { x, y, height: n.height }
+      y += n.height + GAP_Y
+      width = Math.max(width, n.width)
+    }
+    x += width + GAP_X
+  }
+  return out
+}
+
+// Posição automática de cada tabela. Schemas em `grouped` são organizados
+// internamente e depois tratados como um único bloco no layout geral.
+export function autoLayout(tables, refs, grouped) {
+  const groupId = (t) => {
+    const s = schemaOf(t)
+    return s !== null && grouped.has(s) ? `g:${s}` : null
+  }
+  const nodeOf = new Map(tables.map((t) => [key(t.name), groupId(t) ?? `t:${key(t.name)}`]))
+
+  // Layout interno de cada grupo.
+  const inner = new Map()
+  for (const t of tables) {
+    const g = groupId(t)
+    if (g) (inner.get(g) ?? inner.set(g, []).get(g)).push(t)
+  }
+  const groupNodes = []
+  const innerPos = {}
+  for (const [g, members] of inner) {
+    const ids = new Set(members.map((t) => key(t.name)))
+    const pos = layered(
+      members.map((t) => ({ id: key(t.name), ...tableSize(t) })),
+      refs
+        .map((r) => [key(r.from.table), key(r.to.table)])
+        .filter(([a, b]) => ids.has(a) && ids.has(b)),
+    )
+    let width = 0
+    let height = 0
+    for (const t of members) {
+      const { width: w, height: h } = tableSize(t)
+      const p = pos[key(t.name)]
+      innerPos[key(t.name)] = p
+      width = Math.max(width, p.x + w)
+      height = Math.max(height, p.y + h)
+    }
+    groupNodes.push({
+      id: g,
+      width: width + GROUP_PAD * 2,
+      height: height + GROUP_PAD * 2 + GROUP_LABEL,
+    })
+  }
+
+  // Layout geral: tabelas soltas + blocos de grupo.
+  const outer = layered(
+    [
+      ...tables
+        .filter((t) => !groupId(t))
+        .map((t) => ({ id: `t:${key(t.name)}`, ...tableSize(t) })),
+      ...groupNodes,
+    ],
+    refs.map((r) => [nodeOf.get(key(r.from.table)), nodeOf.get(key(r.to.table))]),
+  )
+
+  const out = {}
+  for (const t of tables) {
+    const k = key(t.name)
+    const g = groupId(t)
+    if (g) {
+      out[k] = {
+        x: MARGIN + outer[g].x + GROUP_PAD + innerPos[k].x,
+        y: MARGIN + outer[g].y + GROUP_PAD + GROUP_LABEL + innerPos[k].y,
+      }
+    } else {
+      out[k] = { x: MARGIN + outer[`t:${k}`].x, y: MARGIN + outer[`t:${k}`].y }
+    }
+  }
+  return out
+}
+
+// Caixa de cada grupo: envolve as tabelas do schema na posição atual.
+export function groupBoxes(layout, grouped) {
+  const boxes = new Map()
+  for (const [k, l] of layout) {
+    const s = schemaOf(l.table)
+    if (s === null || !grouped.has(s)) continue
+    const b = boxes.get(s) ?? { schema: s, x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity, members: [] }
+    b.x1 = Math.min(b.x1, l.x)
+    b.y1 = Math.min(b.y1, l.y)
+    b.x2 = Math.max(b.x2, l.x + l.width)
+    b.y2 = Math.max(b.y2, l.y + l.height)
+    b.members.push(k)
+    boxes.set(s, b)
+  }
+  return [...boxes.values()].map((b) => ({
+    schema: b.schema,
+    members: b.members,
+    x: b.x1 - GROUP_PAD,
+    y: b.y1 - GROUP_PAD - GROUP_LABEL,
+    width: b.x2 - b.x1 + GROUP_PAD * 2,
+    height: b.y2 - b.y1 + GROUP_PAD * 2 + GROUP_LABEL,
+  }))
+}
+
+const PALETTE = ['#3b6fd8', '#2f9e6e', '#8b5cf6', '#d9822b', '#d94c7a', '#0e9fb0']
+
+// Cor estável por schema (mesma ordem da lista de schemas).
+export function schemaColor(schemas, schema) {
+  return PALETTE[schemas.indexOf(schema) % PALETTE.length]
+}

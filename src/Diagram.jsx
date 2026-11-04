@@ -1,78 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  GROUP_LABEL,
+  HEADER,
+  ROW,
+  autoLayout,
+  groupBoxes,
+  key,
+  schemaColor,
+  schemaOf,
+  tableSize,
+} from './layout.js'
 
-const HEADER = 34
-const ROW = 26
-const CHAR = 7.8 // largura aproximada de um caractere em 13px monospace
-const GAP_X = 120
-const GAP_Y = 48
 const STUB = 30 // trecho reto da linha junto à tabela, onde ficam os símbolos
-
-const key = (name) => name.toLowerCase()
-
-function tableSize(table) {
-  const longest = Math.max(
-    table.name.length + 2,
-    ...table.columns.map((c) => c.name.length + c.type.length + 4),
-  )
-  return {
-    width: Math.max(180, Math.round(longest * CHAR + 44)),
-    height: HEADER + Math.max(1, table.columns.length) * ROW + 4,
-  }
-}
-
-// Layout em camadas: tabelas referenciadas ficam à esquerda e quem aponta para
-// elas vai para a direita. Dentro de cada camada, a ordem segue a altura média
-// das tabelas "pai", o que reduz cruzamentos.
-function autoLayout(tables, refs) {
-  const parents = new Map(tables.map((t) => [key(t.name), new Set()]))
-  for (const r of refs) {
-    const from = key(r.from.table)
-    const to = key(r.to.table)
-    if (from !== to) parents.get(from)?.add(to)
-  }
-
-  const depth = new Map()
-  const visiting = new Set()
-  const visit = (k) => {
-    if (depth.has(k)) return depth.get(k)
-    if (visiting.has(k)) return 0 // ciclo: corta aqui
-    visiting.add(k)
-    let d = 0
-    for (const p of parents.get(k) ?? []) d = Math.max(d, visit(p) + 1)
-    visiting.delete(k)
-    depth.set(k, d)
-    return d
-  }
-
-  const layers = []
-  for (const t of tables) (layers[visit(key(t.name))] ??= []).push(t)
-
-  const out = {}
-  let x = 40
-  for (const layer of layers.filter(Boolean)) {
-    const center = (t) => {
-      const ys = [...parents.get(key(t.name))]
-        .map((p) => out[p])
-        .filter(Boolean)
-        .map((p) => p.y + p.height / 2)
-      return ys.length ? ys.reduce((a, b) => a + b) / ys.length : 0
-    }
-    const ordered = layer
-      .map((t, i) => ({ t, i, c: center(t) }))
-      .sort((a, b) => a.c - b.c || a.i - b.i)
-
-    let y = 40
-    let width = 0
-    for (const { t } of ordered) {
-      const size = tableSize(t)
-      out[key(t.name)] = { x, y, height: size.height }
-      y += size.height + GAP_Y
-      width = Math.max(width, size.width)
-    }
-    x += width + GAP_X
-  }
-  return out
-}
 
 // Símbolos da notação pé de galinha na ponta `p` (dir aponta para fora da tabela).
 // many: pé de galinha; optional: bolinha (mínimo zero) em vez de tracinho (mínimo um).
@@ -96,29 +35,97 @@ function EndMarker({ p, many, optional }) {
   )
 }
 
+const CLEARANCE = 14 // folga ao desviar de uma tabela
+
+const cubic = (p0, p1, p2, p3, t) => {
+  const u = 1 - t
+  return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3
+}
+
+const hits = (rects, x, y) => rects.some((r) => x > r.x1 && x < r.x2 && y > r.y1 && y < r.y2)
+
+// Polilinha ortogonal com cantos arredondados.
+function roundedPath(points, radius = 10) {
+  let d = `M ${points[0][0]} ${points[0][1]}`
+  for (let i = 1; i < points.length - 1; i++) {
+    const [px, py] = points[i - 1]
+    const [x, y] = points[i]
+    const [nx, ny] = points[i + 1]
+    const r = Math.min(radius, Math.hypot(x - px, y - py) / 2, Math.hypot(nx - x, ny - y) / 2)
+    const inX = x - Math.sign(x - px) * r
+    const inY = y - Math.sign(y - py) * r
+    const outX = x + Math.sign(nx - x) * r
+    const outY = y + Math.sign(ny - y) * r
+    d += ` L ${inX} ${inY} Q ${x} ${y}, ${outX} ${outY}`
+  }
+  const [lx, ly] = points[points.length - 1]
+  return `${d} L ${lx} ${ly}`
+}
+
 // Sai reto da tabela (para os símbolos ficarem alinhados) e faz a curva no meio.
-function edgePath(a, b) {
+// Se a curva atravessar alguma tabela, desvia por cima ou por baixo dela.
+function edgePath(a, b, obstacles) {
   const ax = a.x + a.dir * STUB
   const bx = b.x + b.dir * STUB
   const c = Math.max(30, Math.abs(bx - ax) / 2)
-  return `M ${a.x} ${a.y} H ${ax} C ${ax + a.dir * c} ${a.y}, ${bx + b.dir * c} ${b.y}, ${bx} ${b.y} H ${b.x}`
+  const c1 = ax + a.dir * c
+  const c2 = bx + b.dir * c
+
+  let blocked = false
+  for (let i = 1; i < 32 && !blocked; i++) {
+    const t = i / 32
+    blocked = hits(obstacles, cubic(ax, c1, c2, bx, t), cubic(a.y, a.y, b.y, b.y, t))
+  }
+  if (!blocked) {
+    return `M ${a.x} ${a.y} H ${ax} C ${c1} ${a.y}, ${c2} ${b.y}, ${bx} ${b.y} H ${b.x}`
+  }
+
+  // Desvio: corredor horizontal acima ou abaixo das tabelas no caminho.
+  const left = Math.min(ax, bx)
+  const right = Math.max(ax, bx)
+  const inSpan = obstacles.filter((r) => r.x2 > left && r.x1 < right)
+  const corridor = (dir) => {
+    let y = dir < 0 ? Math.min(a.y, b.y) : Math.max(a.y, b.y)
+    for (;;) {
+      const blocking = inSpan.filter((r) => y > r.y1 && y < r.y2)
+      if (!blocking.length) return y
+      y = dir < 0
+        ? Math.min(...blocking.map((r) => r.y1)) - 1
+        : Math.max(...blocking.map((r) => r.y2)) + 1
+    }
+  }
+  const up = corridor(-1)
+  const down = corridor(1)
+  const cost = (y) => Math.abs(a.y - y) + Math.abs(b.y - y)
+  const y = cost(up) <= cost(down) ? up : down
+
+  return roundedPath([
+    [a.x, a.y],
+    [ax, a.y],
+    [ax, y],
+    [bx, y],
+    [bx, b.y],
+    [b.x, b.y],
+  ])
 }
 
-export default function Diagram({ schema, positions, onMove }) {
+export default function Diagram({ schema, schemas, grouped, positions, onMove }) {
   const svgRef = useRef(null)
   const drag = useRef(null)
   const [view, setView] = useState({ x: 0, y: 0, k: 1 })
   const [hover, setHover] = useState(null)
 
   const layout = useMemo(() => {
-    const auto = autoLayout(schema.tables, schema.refs)
+    const auto = autoLayout(schema.tables, schema.refs, grouped)
     const map = new Map()
     for (const t of schema.tables) {
       const k = key(t.name)
       map.set(k, { table: t, ...(positions[k] ?? auto[k]), ...tableSize(t) })
     }
     return map
-  }, [schema, positions])
+  }, [schema, grouped, positions])
+
+  const groups = useMemo(() => groupBoxes(layout, grouped), [layout, grouped])
 
   // Zoom com a roda do mouse, centrado no cursor (listener não-passivo).
   useEffect(() => {
@@ -137,17 +144,17 @@ export default function Diagram({ schema, positions, onMove }) {
     return () => svg.removeEventListener('wheel', onWheel)
   }, [])
 
-  const onPointerDown = (e, tableKey) => {
+  // `keys`: tabelas a mover (uma tabela ou todas de um grupo); null = mover o canvas.
+  const onPointerDown = (e, keys) => {
     if (e.button !== 0) return
     e.stopPropagation()
     svgRef.current.setPointerCapture(e.pointerId)
-    const l = tableKey && layout.get(tableKey)
     drag.current = {
-      tableKey,
+      keys,
       sx: e.clientX,
       sy: e.clientY,
-      ox: l ? l.x : view.x,
-      oy: l ? l.y : view.y,
+      origins: keys && Object.fromEntries(keys.map((k) => [k, layout.get(k)])),
+      view,
     }
   }
 
@@ -156,13 +163,33 @@ export default function Diagram({ schema, positions, onMove }) {
     if (!d) return
     const dx = e.clientX - d.sx
     const dy = e.clientY - d.sy
-    if (d.tableKey) onMove(d.tableKey, { x: d.ox + dx / view.k, y: d.oy + dy / view.k })
-    else setView((v) => ({ ...v, x: d.ox + dx, y: d.oy + dy }))
+    if (d.keys) {
+      onMove(
+        Object.fromEntries(
+          d.keys.map((k) => [k, { x: d.origins[k].x + dx / view.k, y: d.origins[k].y + dy / view.k }]),
+        ),
+      )
+    } else {
+      setView((v) => ({ ...v, x: d.view.x + dx, y: d.view.y + dy }))
+    }
   }
 
   const onPointerUp = () => {
     drag.current = null
   }
+
+  const colorOf = (table) => {
+    const s = schemaOf(table)
+    return s !== null && grouped.has(s) ? schemaColor(schemas, s) : undefined
+  }
+
+  const rects = [...layout.entries()].map(([k, l]) => ({
+    k,
+    x1: l.x - CLEARANCE,
+    y1: l.y - CLEARANCE,
+    x2: l.x + l.width + CLEARANCE,
+    y2: l.y + l.height + CLEARANCE,
+  }))
 
   const edges = schema.refs.flatMap((r, i) => {
     const from = layout.get(key(r.from.table))
@@ -196,6 +223,11 @@ export default function Diagram({ schema, positions, onMove }) {
     return [
       {
         id: i,
+        d: edgePath(
+          a,
+          b,
+          rects.filter((o) => o.k !== key(r.from.table) && o.k !== key(r.to.table)),
+        ),
         a,
         b,
         active,
@@ -231,9 +263,23 @@ export default function Diagram({ schema, positions, onMove }) {
       <rect width="100%" height="100%" fill="url(#grid)" />
 
       <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
-        {edges.map(({ id, a, b, active, many, optional }) => (
+        {groups.map((g) => (
+          <g
+            key={g.schema}
+            className="group"
+            style={{ '--group': schemaColor(schemas, g.schema) }}
+            onPointerDown={(e) => onPointerDown(e, g.members)}
+          >
+            <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={10} />
+            <text x={g.x + 14} y={g.y + GROUP_LABEL / 2 + 9}>
+              {g.schema}
+            </text>
+          </g>
+        ))}
+
+        {edges.map(({ id, d, a, b, active, many, optional }) => (
           <g key={id} className={`edge${active ? ' active' : ''}`}>
-            <path d={edgePath(a, b)} />
+            <path d={d} />
             <EndMarker p={a} many={many} optional />
             <EndMarker p={b} many={false} optional={optional} />
           </g>
@@ -244,13 +290,14 @@ export default function Diagram({ schema, positions, onMove }) {
             key={k}
             className={`table${hover === k ? ' active' : ''}`}
             transform={`translate(${x} ${y})`}
-            onPointerDown={(e) => onPointerDown(e, k)}
+            onPointerDown={(e) => onPointerDown(e, [k])}
             onPointerEnter={() => setHover(k)}
             onPointerLeave={() => setHover(null)}
           >
             <rect className="table-body" width={width} height={height} rx={6} />
             <path
               className="table-header"
+              style={{ fill: colorOf(table) }}
               d={`M0 6 a6 6 0 0 1 6 -6 h${width - 12} a6 6 0 0 1 6 6 v${HEADER - 6} h${-width} z`}
             />
             <text className="table-name" x={12} y={HEADER / 2 + 5}>

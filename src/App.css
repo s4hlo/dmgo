@@ -42,6 +42,43 @@ header button:hover {
   border-color: var(--accent);
 }
 
+.groups {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+header button.chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+header button.chip[aria-pressed='true'] {
+  background: var(--group);
+  border-color: var(--group);
+  color: #fff;
+}
+
+.group rect {
+  fill: var(--group);
+  fill-opacity: 0.07;
+  stroke: var(--group);
+  stroke-opacity: 0.6;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+  cursor: move;
+}
+
+.group text {
+  fill: var(--group);
+  font: 700 13px var(--mono);
+  pointer-events: none;
+}
+
 main {
   flex: 1;
   display: flex;

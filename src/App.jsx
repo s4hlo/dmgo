@@ -6,6 +6,7 @@ import Warnings from './Warnings.jsx'
 import { schemaColor, schemaOf } from './layout.js'
 import { parseSQL } from './parser.js'
 import { tableAt } from './navigate.js'
+import { createHistory, isAppUndoTarget, push, redo, replace, undo } from './history.js'
 import './App.css'
 
 
@@ -132,7 +133,13 @@ function parse(sql) {
 }
 
 export default function App() {
-  const [banks, setBanks] = useState(initialBanks)
+  // `banks` vive num histórico; `key` agrupa edições seguidas num passo só de desfazer.
+  const [hist, setHist] = useState(() => createHistory(initialBanks()))
+  const banks = hist.present
+  const setBanks = useCallback(
+    (fn, key = null) => setHist((h) => push(h, fn(h.present), key, Date.now())),
+    [],
+  )
   const [activeId, setActiveId] = useState(() => load('activeId', null))
   const editorRef = useRef(null)
   // Cursor do editor ({ bankId, pos }) e trecho a selecionar quando a aba abrir.
@@ -181,8 +188,23 @@ export default function App() {
   useEffect(() => save('banks', banks), [banks])
   useEffect(() => save('activeId', active.id), [active.id])
 
-  const update = (id, fn) => setBanks((bs) => bs.map((b) => (b.id === id ? { ...b, ...fn(b) } : b)))
-  const updateActive = (fn) => update(active.id, fn)
+  const update = (id, fn, key = null) =>
+    setBanks((bs) => bs.map((b) => (b.id === id ? { ...b, ...fn(b) } : b)), key)
+  const updateActive = (fn, key = null) => update(active.id, fn, key)
+
+  // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z e Ctrl+Y; num <input> fica o desfazer nativo.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || !isAppUndoTarget(e.target)) return
+      const k = e.key.toLowerCase()
+      if (k === 'z') setHist(e.shiftKey ? redo : undo)
+      else if (k === 'y' && !e.shiftKey) setHist(redo)
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   // Agrupar/desagrupar muda o layout, então as tabelas do banco são reorganizadas.
   const toggleGroup = (s) =>
@@ -191,9 +213,15 @@ export default function App() {
       positions: {},
     }))
 
+  const loadSample = () => {
+    const sql = active.sql
+    if (sql.trim() && sql !== SAMPLE && !window.confirm(`Substituir o SQL de "${active.name}" pelo exemplo?`)) return
+    updateActive(() => ({ sql: SAMPLE, positions: {} }))
+  }
+
   const addBank = () => {
     const bank = newBank(banks)
-    setBanks([...banks, bank])
+    setBanks((bs) => [...bs, bank])
     setActiveId(bank.id)
   }
 
@@ -204,25 +232,30 @@ export default function App() {
     const rest = banks.filter((b) => b.id !== id)
     if (rest.length === 0) {
       const fresh = newBank([])
-      setBanks([fresh])
+      setBanks(() => [fresh])
       setActiveId(fresh.id)
       return
     }
-    setBanks(rest)
+    setBanks(() => rest)
     if (id === active.id) setActiveId((rest[i] ?? rest[i - 1]).id)
   }
 
   const onMove = useCallback(
     (id, updates) =>
-      setBanks((bs) => bs.map((b) => (b.id === id ? { ...b, positions: { ...b.positions, ...updates } } : b))),
-    [],
+      setBanks(
+        (bs) => bs.map((b) => (b.id === id ? { ...b, positions: { ...b.positions, ...updates } } : b)),
+        `move:${id}`,
+      ),
+    [setBanks],
   )
   const onMoveBank = useCallback(
-    (id, offset) => setBanks((bs) => bs.map((b) => (b.id === id ? { ...b, offset } : b))),
-    [],
+    (id, offset) => setBanks((bs) => bs.map((b) => (b.id === id ? { ...b, offset } : b)), `bank:${id}`),
+    [setBanks],
   )
+  // Posição automática de banco novo: não é um passo de desfazer.
   const onPlace = useCallback(
-    (offsets) => setBanks((bs) => bs.map((b) => (offsets[b.id] ? { ...b, offset: offsets[b.id] } : b))),
+    (offsets) =>
+      setHist((h) => replace(h, h.present.map((b) => (offsets[b.id] ? { ...b, offset: offsets[b.id] } : b)))),
     [],
   )
 
@@ -232,7 +265,7 @@ export default function App() {
     const el = e.target
     const { selectionStart: s, selectionEnd: end } = el
     const sql = active.sql
-    updateActive(() => ({ sql: sql.slice(0, s) + '  ' + sql.slice(end) }))
+    updateActive(() => ({ sql: sql.slice(0, s) + '  ' + sql.slice(end) }), `sql:${active.id}`)
     requestAnimationFrame(() => el.setSelectionRange(s + 2, s + 2))
   }
 
@@ -262,7 +295,7 @@ export default function App() {
             ))}
           </div>
         )}
-        <button type="button" onClick={() => updateActive(() => ({ sql: SAMPLE, positions: {} }))}>
+        <button type="button" onClick={loadSample}>
           Exemplo
         </button>
         <button type="button" onClick={() => updateActive(() => ({ positions: {} }))}>
@@ -284,7 +317,7 @@ export default function App() {
           <Editor
             key={active.id}
             value={active.sql}
-            onChange={(e) => updateActive(() => ({ sql: e.target.value }))}
+            onChange={(e) => updateActive(() => ({ sql: e.target.value }), `sql:${active.id}`)}
             onKeyDown={onKeyDown}
             onCaret={(pos) => setCaret({ bankId: active.id, pos })}
             ref={editorRef}

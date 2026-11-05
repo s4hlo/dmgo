@@ -518,11 +518,49 @@ body.resizing {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 10px 4px 4px;
+  padding: 4px 10px 4px 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--panel);
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+}
+
+.search-toggle {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+  cursor: pointer;
+}
+
+.search-toggle:hover {
+  background: var(--bg);
+}
+
+.search-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.search-toggle .search-icon {
+  color: inherit;
+}
+
+.search-icon circle,
+.search-icon path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
 }
 
 .search input {

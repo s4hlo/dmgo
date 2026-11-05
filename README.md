@@ -48,8 +48,8 @@ clicar no aviso seleciona o trecho.
   automático da aba ativa.
 - **Clique numa tabela** para abrir o `CREATE` dela no editor. Com o cursor
   dentro de um comando no editor, a tabela fica destacada no canvas.
-- **Busca** (canto superior esquerdo): Enter vai para o próximo resultado,
-  Shift+Enter para o anterior, Esc limpa.
+- **Busca** (lupa no canto superior esquerdo): Enter vai para o próximo resultado,
+  Shift+Enter para o anterior, Esc limpa (e, com o campo vazio, fecha).
 - **Minimapa** (canto inferior esquerdo): clique ou arraste para ir até lá.
 - **Exportar**: botões SVG e PNG na barra de zoom; exporta todos os bancos
   visíveis no tema atual.

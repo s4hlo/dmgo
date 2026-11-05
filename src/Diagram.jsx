@@ -41,6 +41,7 @@ export default function Diagram({ banks, activeId, focus, fitKey = 0, onMove, on
   const [view, setView] = useState({ x: 0, y: 0, k: 1 })
   const [query, setQuery] = useState('')
   const [hit, setHit] = useState(0)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [size, setSize] = useState({ width: 0, height: 0 })
 
   // Tamanho do canvas, para o minimapa.
@@ -193,6 +194,8 @@ export default function Diagram({ banks, activeId, focus, fitKey = 0, onMove, on
 
   const onSearchKey = (e) => {
     if (e.key === 'Escape') {
+      // Primeiro Esc limpa; com o campo vazio, fecha de volta para a lupa.
+      if (!query) setSearchOpen(false)
       setQuery('')
       setHit(0)
     } else if (e.key === 'Enter' && results.length) {
@@ -276,21 +279,36 @@ export default function Diagram({ banks, activeId, focus, fitKey = 0, onMove, on
         }
       />
 
-      <div className="search">
-        <input
-          type="search"
-          placeholder="Buscar tabela"
-          aria-label="Buscar tabela"
-          value={query}
-          onChange={onSearchChange}
-          onKeyDown={onSearchKey}
-        />
-        {query.trim() && (
-          <span className="search-count">
-            {results.length ? `${results.indexOf(current) + 1}/${results.length}` : '0'}
-          </span>
-        )}
-      </div>
+      {searchOpen ? (
+        <div className="search">
+          <svg className="search-icon" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+            <circle cx="6" cy="6" r="4.25" />
+            <path d="M9.25 9.25 13 13" />
+          </svg>
+          <input
+            type="search"
+            placeholder="Buscar tabela"
+            aria-label="Buscar tabela"
+            autoFocus
+            value={query}
+            onChange={onSearchChange}
+            onKeyDown={onSearchKey}
+            onBlur={() => !query && setSearchOpen(false)}
+          />
+          {query.trim() && (
+            <span className="search-count">
+              {results.length ? `${results.indexOf(current) + 1}/${results.length}` : '0'}
+            </span>
+          )}
+        </div>
+      ) : (
+        <button type="button" className="search-toggle" onClick={() => setSearchOpen(true)} title="Buscar tabela" aria-label="Buscar tabela">
+          <svg className="search-icon" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+            <circle cx="6" cy="6" r="4.25" />
+            <path d="M9.25 9.25 13 13" />
+          </svg>
+        </button>
+      )}
 
       {tip && (
         <div className="note-tip" role="tooltip" style={{ left: tip.x, top: tip.y }}>

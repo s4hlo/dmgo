@@ -17,8 +17,9 @@ const PROPS = [
   'dominant-baseline',
   'text-decoration',
 ]
-// Áreas invisíveis de hover não vão para o arquivo.
-const SKIP = '.edge-hit, .note-hit'
+// Não vão para o arquivo: áreas invisíveis de hover e os balões de comentário
+// (só servem para abrir o tooltip na tela).
+const SKIP = '.edge-hit, .note'
 
 export function exportSvg(group, box, background) {
   const clone = group.cloneNode(true)

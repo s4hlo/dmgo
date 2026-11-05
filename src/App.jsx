@@ -7,7 +7,7 @@ import Splitter from './Splitter.jsx'
 import ShareMenu from './ShareMenu.jsx'
 import { SAMPLE } from './sample.js'
 import { nextName } from './banks.js'
-import { schemaColor, schemaOf } from './layout.js'
+import { bankLayout, organize, schemaColor, schemaOf } from './layout.js'
 import { parseSQL } from './parser.js'
 import { tableAt } from './navigate.js'
 import { decodeBanks, encodeBanks, shareUrl } from './share.js'
@@ -263,6 +263,31 @@ export default function App() {
     (id, offset) => setBanks((bs) => bs.map((b) => (b.id === id ? { ...b, offset } : b)), `bank:${id}`),
     [setBanks],
   )
+  // Organiza as tabelas do alvo no modo pedido, gravando as posições num passo
+  // só de desfazer. Alvo: { kind: 'schema', bankId, schema } | { kind: 'bank',
+  // bankId } | { kind: 'canvas' } (todos os bancos visíveis).
+  const onOrganize = useCallback(
+    (target, mode) =>
+      setBanks((bs) =>
+        bs.map((b) => {
+          const hit = target.kind === 'canvas' ? b.visible : b.id === target.bankId
+          if (!hit) return b
+          const s = parse(b.sql)
+          if (s.tables.length === 0) return b
+          const { layout } = bankLayout(s, b.groups, b.positions, b.collapsed ?? [], b.layoutMode)
+          const keys = [...layout.keys()].filter(
+            (k) => target.kind !== 'schema' || schemaOf(layout.get(k).table) === target.schema,
+          )
+          if (keys.length === 0) return b
+          return {
+            ...b,
+            positions: { ...b.positions, ...organize(layout, s, keys, mode) },
+            ...(target.kind === 'schema' ? {} : { layoutMode: mode }),
+          }
+        }),
+      ),
+    [setBanks],
+  )
   const onPin = useCallback(
     (id, pinned) => setBanks((bs) => bs.map((b) => (b.id === id ? { ...b, pinned } : b))),
     [setBanks],
@@ -334,7 +359,11 @@ export default function App() {
         <button type="button" onClick={loadSample} title="Abrir o SQL de exemplo numa aba nova">
           Exemplo
         </button>
-        <button type="button" onClick={() => updateActive(() => ({ positions: {} }))}>
+        <button
+          type="button"
+          title="Organiza o banco ativo no último modo usado nele (botão direito no canvas para escolher outro)"
+          onClick={() => onOrganize({ kind: 'bank', bankId: active.id }, active.layoutMode ?? 'relations')}
+        >
           Organizar
         </button>
       </header>
@@ -382,6 +411,7 @@ export default function App() {
           onToggleCollapse={toggleCollapse}
           onToggleAllCollapsed={toggleAllCollapsed}
           onPin={onPin}
+          onOrganize={onOrganize}
           exportRef={exportRef}
         />
       </main>

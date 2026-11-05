@@ -208,6 +208,7 @@ function CollapseToggle({ x, y, collapsed, onToggle }) {
 // `onToggle(chave)`: recolhe/expande a tabela.
 // `exporting`: desenho para SVG/PNG, sem o botão de recolher.
 // `onContextMenu(e)`: botão direito em qualquer parte do banco.
+// `onGroupContextMenu(e, schema)`: botão direito na caixa de um schema agrupado.
 export default function Bank({
   view,
   framed,
@@ -219,6 +220,7 @@ export default function Bank({
   onPointerDown,
   onToggle,
   onContextMenu,
+  onGroupContextMenu,
   onShowTip,
   onHideTip,
 }) {
@@ -333,6 +335,10 @@ export default function Bank({
           className="group"
           style={{ '--group': schemaColor(schemas, g.schema) }}
           onPointerDown={(e) => onPointerDown(e, { keys: g.members })}
+          onContextMenu={(e) => {
+            e.stopPropagation()
+            onGroupContextMenu(e, g.schema)
+          }}
         >
           <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={10} />
           <text x={g.x + 14} y={g.y + GROUP_LABEL / 2 + 9}>

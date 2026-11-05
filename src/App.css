@@ -970,6 +970,23 @@ body.resizing {
   stroke: var(--accent);
 }
 
+.context-title {
+  padding: 6px 10px 4px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* Coluna fixa do ✓ do modo atual, para os rótulos ficarem alinhados. */
+.context-check {
+  flex: none;
+  width: 16px;
+  color: var(--accent);
+  text-align: center;
+}
+
 .context-sep {
   height: 1px;
   margin: 4px 6px;

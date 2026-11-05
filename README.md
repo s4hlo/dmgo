@@ -47,11 +47,22 @@ clicar no aviso seleciona o trecho.
 - **Exemplo**: abre numa aba nova um SQL que mostra tudo que o dmgo entende
   (schemas, ENUM, view, índices, 1:1, N:M, autorreferência, comentários...).
 - **Canvas**: arraste o fundo para mover, a roda do mouse para zoom, arraste
-  tabelas, grupos de schema ou a moldura do banco. "Organizar" refaz o layout
-  automático da aba ativa.
+  tabelas, grupos de schema ou a moldura do banco.
+- **Organizar** (botão direito): na caixa de um schema agrupado organiza só
+  aquele schema; no banco, o banco inteiro; no fundo do canvas, todos os bancos
+  visíveis. As tabelas ficam no mesmo canto em que estavam, e Ctrl+Z desfaz
+  tudo de uma vez. Modos:
+  - *Por relações*: quem é referenciado à esquerda, quem referencia à direita;
+    tabelas sem FK vão para uma grade embaixo.
+  - *Por schema*: cada schema vira um bloco, e os blocos se arrumam pelas FKs
+    entre schemas.
+  - *Em grade*: ignora as FKs, na ordem do SQL ou de A a Z.
+
+  O botão "Organizar" do topo repete o último modo usado no banco ativo, e as
+  tabelas novas entram por esse modo.
 - **Só chaves**: a setinha no título de uma tabela (ou um duplo clique nela) esconde as colunas que não
   são PK, FK nem referenciadas por FK (fica uma linha "+N colunas" para abrir
-  de novo). O botão "Só chaves" no topo faz isso em todas as tabelas da aba.
+  de novo). "Recolher tabelas", no botão direito do banco, faz isso em todas as tabelas dele.
   A exportação SVG/PNG sai sempre com todas as colunas.
 - **Clique numa tabela** para abrir o `CREATE` dela no editor. Com o cursor
   dentro de um comando no editor, a tabela fica destacada no canvas.

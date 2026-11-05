@@ -2,10 +2,17 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useSt
 import { flushSync } from 'react-dom'
 import Bank from './Bank.jsx'
 import Minimap from './Minimap.jsx'
-import { BANK_GAP, BANK_LABEL, BANK_PAD, GROUP_LABEL, GROUP_PAD, bankLayout, worldBox } from './layout.js'
+import { BANK_GAP, BANK_LABEL, BANK_PAD, GROUP_LABEL, GROUP_PAD, MODES, bankLayout, schemaOf, worldBox } from './layout.js'
 import { searchTables } from './navigate.js'
 import { PIN_PATH } from './Bank.jsx'
 import { downloadPng, downloadSvg, exportName, exportSvg } from './export.js'
+
+const MODE_LABELS = {
+  relations: 'Por relações',
+  schema: 'Por schema',
+  'grid-sql': 'Em grade (ordem do SQL)',
+  'grid-az': 'Em grade (A–Z)',
+}
 
 const MIN_ZOOM = 0.2
 const MAX_ZOOM = 3
@@ -85,6 +92,7 @@ export default function Diagram({
   onToggleCollapse,
   onToggleAllCollapsed,
   onPin,
+  onOrganize,
   exportRef,
 }) {
   const svgRef = useRef(null)
@@ -92,7 +100,8 @@ export default function Diagram({
   const drag = useRef(null)
   const contentRef = useRef(null)
   const [tip, setTip] = useState(null)
-  // Menu do botão direito: { bankId, x, y } em coordenadas do container.
+  // Menu do botão direito: { target, x, y } em coordenadas do container.
+  // target: { kind: 'schema', bankId, schema } | { kind: 'bank', bankId } | { kind: 'canvas' }.
   const [menu, setMenu] = useState(null)
   const menuRef = useRef(null)
   const [view, setView] = useState({ x: 0, y: 0, k: 1 })
@@ -245,13 +254,13 @@ export default function Diagram({
     onOpenTable?.(d.bankId, d.table)
   }
 
-  const openMenu = (e, v) => {
+  const openMenu = (e, target) => {
     e.preventDefault()
     e.stopPropagation()
     setTip(null)
-    onSelect(v.bank.id)
+    if (target.bankId) onSelect(target.bankId)
     const w = wrapRef.current.getBoundingClientRect()
-    setMenu({ bankId: v.bank.id, x: e.clientX - w.left, y: e.clientY - w.top })
+    setMenu({ target, x: e.clientX - w.left, y: e.clientY - w.top })
   }
 
   // O menu fecha ao clicar fora, com Esc ou se a janela mudar de tamanho.
@@ -277,12 +286,38 @@ export default function Diagram({
     const w = wrapRef.current.getBoundingClientRect()
     el.style.left = `${Math.max(4, Math.min(menu.x, w.width - el.offsetWidth - 4))}px`
     el.style.top = `${Math.max(4, Math.min(menu.y, w.height - el.offsetHeight - 4))}px`
-    el.querySelector('button')?.focus()
+    el.querySelector('button:not(:disabled)')?.focus()
   }, [menu])
 
-  const menuView = menu && views.find((v) => v.bank.id === menu.bankId)
+  const menuView = menu?.target.bankId ? views.find((v) => v.bank.id === menu.target.bankId) : null
   const menuKeys = menuView ? menuView.bank.schema.tables.map((t) => t.name.toLowerCase()) : []
   const menuAllCollapsed = menuKeys.length > 0 && menuKeys.every((k) => menuView.bank.collapsed?.includes(k))
+  // Seção "Organizar": título, se o alvo tem tabelas e o modo marcado (✓).
+  const organizeMenu = (() => {
+    if (!menu) return null
+    const t = menu.target
+    if (t.kind === 'canvas') {
+      const modes = new Set(views.map((v) => v.bank.layoutMode ?? 'relations'))
+      return {
+        title: 'Organizar todos os bancos',
+        enabled: views.some((v) => v.bank.schema.tables.length > 0),
+        current: modes.size === 1 ? [...modes][0] : null,
+      }
+    }
+    if (!menuView) return null
+    if (t.kind === 'schema') {
+      return {
+        title: `Organizar schema ${t.schema}`,
+        enabled: menuView.bank.schema.tables.some((x) => schemaOf(x) === t.schema),
+        current: null,
+      }
+    }
+    return {
+      title: 'Organizar banco',
+      enabled: menuKeys.length > 0,
+      current: menuView.bank.layoutMode ?? 'relations',
+    }
+  })()
 
   // Tooltip posicionado logo abaixo do balão, em coordenadas do container.
   const showTip = (e, text) => {
@@ -367,6 +402,11 @@ export default function Diagram({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onContextMenu={(e) => {
+          // Fundo do canvas: organizar todos os bancos (se algum tem tabelas).
+          if (views.some((v) => v.bank.schema.tables.length > 0)) openMenu(e, { kind: 'canvas' })
+          else e.preventDefault()
+        }}
       >
         <defs>
           <pattern
@@ -394,7 +434,8 @@ export default function Diagram({
               found={current?.bankId === v.bank.id ? current.table : null}
               exporting={exporting}
               onPointerDown={(e, target) => onPointerDown(e, v, target)}
-              onContextMenu={(e) => openMenu(e, v)}
+              onContextMenu={(e) => openMenu(e, { kind: 'bank', bankId: v.bank.id })}
+              onGroupContextMenu={(e, schema) => openMenu(e, { kind: 'schema', bankId: v.bank.id, schema })}
               onToggle={(k) => {
                 onSelect(v.bank.id)
                 onToggleCollapse(v.bank.id, k)
@@ -452,32 +493,56 @@ export default function Diagram({
         </button>
       )}
 
-      {menuView && (
+      {organizeMenu && (
         <div className="context-menu" role="menu" ref={menuRef} style={{ left: menu.x, top: menu.y }}>
-          <button
-            type="button"
-            role="menuitem"
-            disabled={menuKeys.length === 0}
-            title="Recolhidas, as tabelas mostram só as colunas PK e FK"
-            onClick={() => {
-              onToggleAllCollapsed(menu.bankId)
-              setMenu(null)
-            }}
-          >
-            {/* Setas para dentro (recolher) ou para fora (expandir). */}
-            <svg className="context-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path d={menuAllCollapsed ? 'M5 6l3-3 3 3M5 10l3 3 3-3' : 'M5 3l3 3 3-3M5 13l3-3 3 3'} />
-            </svg>
-            {menuAllCollapsed ? 'Expandir tabelas' : 'Recolher tabelas'}
-          </button>
+          <div className="context-title" role="presentation">
+            {organizeMenu.title}
+          </div>
+          {MODES.filter((m) => !(menu.target.kind === 'schema' && m === 'schema')).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="menuitemradio"
+              aria-checked={organizeMenu.current === m}
+              disabled={!organizeMenu.enabled}
+              onClick={() => {
+                onOrganize(menu.target, m)
+                setMenu(null)
+              }}
+            >
+              <span className="context-check" aria-hidden="true">
+                {organizeMenu.current === m ? '✓' : ''}
+              </span>
+              {MODE_LABELS[m]}
+            </button>
+          ))}
+          {menuView && <div className="context-sep" role="separator" />}
+          {menuView && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={menuKeys.length === 0}
+              title="Recolhidas, as tabelas mostram só as colunas PK e FK"
+              onClick={() => {
+                onToggleAllCollapsed(menu.target.bankId)
+                setMenu(null)
+              }}
+            >
+              {/* Setas para dentro (recolher) ou para fora (expandir). */}
+              <svg className="context-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d={menuAllCollapsed ? 'M5 6l3-3 3 3M5 10l3 3 3-3' : 'M5 3l3 3 3-3M5 13l3-3 3 3'} />
+              </svg>
+              {menuAllCollapsed ? 'Expandir tabelas' : 'Recolher tabelas'}
+            </button>
+          )}
           {/* Só existe moldura (e então o que fixar) com mais de um banco na tela. */}
-          {views.length > 1 && (
+          {menuView && views.length > 1 && (
             <button
               type="button"
               role="menuitem"
               title="Fixado, o banco não muda de tamanho nem de lugar; as tabelas ainda se movem dentro dele"
               onClick={() => {
-                onPin(menu.bankId, menuView.bank.pinned ? null : menuView.box)
+                onPin(menu.target.bankId, menuView.bank.pinned ? null : menuView.box)
                 setMenu(null)
               }}
             >

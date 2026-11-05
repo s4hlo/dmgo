@@ -133,7 +133,6 @@ export default function App() {
     const t = bank && parse(bank.sql).tables.find((t) => t.name.toLowerCase() === tableKey)
     if (!t) return
     pendingReveal.current = { bankId, start: t.start, end: t.end }
-    setSideHidden(false)
     setActiveId(bankId)
     setCaret({ bankId, pos: t.start })
   }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createHistory, isAppUndoTarget, push, redo, replace, undo } from './history.js'
+import { createHistory, push, redo, replace, undo } from './history.js'
 
 describe('histórico', () => {
   test('push, undo e redo', () => {
@@ -81,15 +81,5 @@ describe('replace', () => {
     expect(h.present).toBe('a2')
     expect(h.past).toEqual([])
     expect(redo(h).present).toBe('b')
-  })
-})
-
-describe('isAppUndoTarget', () => {
-  test('input fica com o undo nativo', () => {
-    expect(isAppUndoTarget({ tagName: 'INPUT' })).toBe(false)
-  })
-  test('textarea e sem foco usam o histórico do app', () => {
-    expect(isAppUndoTarget({ tagName: 'TEXTAREA' })).toBe(true)
-    expect(isAppUndoTarget(null)).toBe(true)
   })
 })

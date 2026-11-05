@@ -60,6 +60,15 @@ function pinnedLimits(v, keys) {
 
 const clamp = (n, [lo, hi]) => Math.min(hi, Math.max(lo, n))
 
+const MINIMAP_STORE = 'dmgo:minimapHidden'
+function loadMinimapHidden() {
+  try {
+    return localStorage.getItem(MINIMAP_STORE) === 'true'
+  } catch {
+    return false
+  }
+}
+
 // Multiplica o zoom por `factor` mantendo fixo o ponto (px, py) da tela.
 const zoomAt = (factor, px, py) => (v) => {
   const k = clampZoom(v.k * factor)
@@ -78,7 +87,9 @@ const zoomAt = (factor, px, py) => (v) => {
 //   onPin(bankId, box | null)             fixa a moldura do banco (box relativo ao banco) ou solta
 // `focus`: { bankId, table } destacada pelo cursor do editor, ou null.
 // `fitKey`: mudar o valor enquadra todos os bancos de novo.
-// `exportRef`: recebe { exportAs(format) } para o header baixar 'png' ou 'svg'.
+// `canvasRef`: recebe { exportAs(format), fit, fitActive, zoomIn, zoomOut, zoomReset,
+// openSearch, toggleMinimap, centerTable(bankId, tabela) } para o header baixar
+// 'png'/'svg' e para os atalhos de teclado.
 export default function Diagram({
   banks,
   activeId,
@@ -93,7 +104,7 @@ export default function Diagram({
   onToggleAllCollapsed,
   onPin,
   onOrganize,
-  exportRef,
+  canvasRef,
 }) {
   const svgRef = useRef(null)
   const wrapRef = useRef(null)
@@ -108,6 +119,15 @@ export default function Diagram({
   const [query, setQuery] = useState('')
   const [hit, setHit] = useState(0)
   const [searchOpen, setSearchOpen] = useState(false)
+  const searchRef = useRef(null)
+  const [minimapHidden, setMinimapHidden] = useState(loadMinimapHidden)
+  useEffect(() => {
+    try {
+      localStorage.setItem(MINIMAP_STORE, String(minimapHidden))
+    } catch {
+      // Armazenamento indisponível: segue sem persistir.
+    }
+  }, [minimapHidden])
   const [size, setSize] = useState({ width: 0, height: 0 })
   // Durante a exportação (um render só): tabelas todas abertas e sem o botão de recolher.
   const [exporting, setExporting] = useState(false)
@@ -390,7 +410,34 @@ export default function Diagram({
     return downloadPng(svg, Number(size[1]), Number(size[2]), `${exportName()}.png`)
   }
 
-  useImperativeHandle(exportRef, () => ({ exportAs }))
+  // Com a busca já aberta, só devolve o foco ao campo.
+  const openSearch = () => {
+    setSearchOpen(true)
+    searchRef.current?.focus()
+    searchRef.current?.select()
+  }
+
+  // Centraliza a tabela `table` do banco `bankId`, se estiver na tela.
+  const centerTable = (bankId, table) => {
+    const v = views.find((v) => v.bank.id === bankId)
+    const l = v?.layout.get(table)
+    if (l) centerOn({ x: l.x + v.offset.x, y: l.y + v.offset.y, width: l.width, height: l.height })
+  }
+
+  useImperativeHandle(canvasRef, () => ({
+    exportAs,
+    fit,
+    fitActive: () => {
+      const v = views.find((v) => v.bank.id === activeId)
+      if (v) fitBank(v)
+    },
+    toggleMinimap: () => setMinimapHidden((h) => !h),
+    centerTable,
+    zoomIn: () => zoomCenter(1.2),
+    zoomOut: () => zoomCenter(1 / 1.2),
+    zoomReset: () => zoomCenter(1 / view.k),
+    openSearch,
+  }))
 
   const empty =
     banks.length === 0
@@ -463,6 +510,8 @@ export default function Diagram({
         views={views}
         view={view}
         size={size}
+        hidden={minimapHidden}
+        onHiddenChange={setMinimapHidden}
         onCenter={(x, y) =>
           setView((v) => ({ k: v.k, x: size.width / 2 - x * v.k, y: size.height / 2 - y * v.k }))
         }
@@ -475,6 +524,7 @@ export default function Diagram({
             <path d="M9.25 9.25 13 13" />
           </svg>
           <input
+            ref={searchRef}
             type="search"
             placeholder="Buscar tabela"
             aria-label="Buscar tabela"
@@ -491,7 +541,7 @@ export default function Diagram({
           )}
         </div>
       ) : (
-        <button type="button" className="search-toggle" onClick={() => setSearchOpen(true)} title="Buscar tabela" aria-label="Buscar tabela">
+        <button type="button" className="search-toggle" onClick={() => setSearchOpen(true)} title="Buscar tabela (/)" aria-label="Buscar tabela">
           <svg className="search-icon" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
             <circle cx="6" cy="6" r="4.25" />
             <path d="M9.25 9.25 13 13" />
@@ -585,17 +635,17 @@ export default function Diagram({
       )}
 
       <div className="zoom-bar" role="toolbar" aria-label="Navegação do diagrama">
-        <button type="button" onClick={() => zoomCenter(1 / 1.2)} disabled={view.k <= MIN_ZOOM} title="Diminuir zoom">
+        <button type="button" onClick={() => zoomCenter(1 / 1.2)} disabled={view.k <= MIN_ZOOM} title="Diminuir zoom (−)">
           −
         </button>
-        <button type="button" className="zoom-level" onClick={() => zoomCenter(1 / view.k)} title="Voltar para 100%">
+        <button type="button" className="zoom-level" onClick={() => zoomCenter(1 / view.k)} title="Voltar para 100% (0)">
           {Math.round(view.k * 100)}%
         </button>
-        <button type="button" onClick={() => zoomCenter(1.2)} disabled={view.k >= MAX_ZOOM} title="Aumentar zoom">
+        <button type="button" onClick={() => zoomCenter(1.2)} disabled={view.k >= MAX_ZOOM} title="Aumentar zoom (+)">
           +
         </button>
         <span className="zoom-sep" />
-        <button type="button" onClick={fit} title="Centralizar diagrama">
+        <button type="button" onClick={fit} title="Centralizar diagrama (F)">
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
             <path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9" />
           </svg>

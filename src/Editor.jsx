@@ -42,7 +42,8 @@ function highlight(sql) {
 }
 
 // Textarea transparente sobre um <pre> colorido; os dois rolam juntos.
-// `ref` expõe reveal(start, end): foca, seleciona o trecho e rola até ele.
+// `ref` expõe reveal(start, end): foca, seleciona o trecho e rola até ele;
+// focus() e isFocused() para o atalho que alterna entre editor e canvas.
 // `onCaret(pos)`: posição do cursor ao clicar, selecionar ou digitar.
 export default function Editor({ value, onChange, onKeyDown, onCaret, ref }) {
   const preRef = useRef(null)
@@ -63,6 +64,8 @@ export default function Editor({ value, onChange, onKeyDown, onCaret, ref }) {
   }
 
   useImperativeHandle(ref, () => ({
+    focus: () => areaRef.current?.focus(),
+    isFocused: () => !!areaRef.current && document.activeElement === areaRef.current,
     reveal(start, end) {
       const el = areaRef.current
       if (!el) return

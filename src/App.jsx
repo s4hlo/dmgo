@@ -6,13 +6,15 @@ import Warnings from './Warnings.jsx'
 import Splitter from './Splitter.jsx'
 import ShareMenu from './ShareMenu.jsx'
 import ExamplesMenu from './ExamplesMenu.jsx'
+import ShortcutsHelp from './ShortcutsHelp.jsx'
 import { EXAMPLES, TOUR_SQL } from './examples.js'
 import { bankName, nextName, withSql } from './banks.js'
 import { bankLayout, organize, pinnedArea, schemaColor, schemaOf } from './layout.js'
 import { parseSQL } from './parser.js'
 import { tableAt } from './navigate.js'
 import { decodeBanks, encodeBanks, shareUrl } from './share.js'
-import { createHistory, isAppUndoTarget, push, redo, replace, undo } from './history.js'
+import { createHistory, push, redo, replace, undo } from './history.js'
+import { indent, shortcutFor, toggleComment } from './shortcuts.js'
 import './App.css'
 
 
@@ -90,7 +92,7 @@ export default function App() {
   const [activeId, setActiveId] = useState(() => load('activeId', null))
   const editorRef = useRef(null)
   const sideRef = useRef(null)
-  const exportRef = useRef(null)
+  const canvasRef = useRef(null)
   // Largura do editor em px; null = padrão do CSS (38%).
   const [sideWidth, setSideWidth] = useState(() => load('sideWidth', null))
   useEffect(() => save('sideWidth', sideWidth), [sideWidth])
@@ -147,16 +149,47 @@ export default function App() {
     setBanks((bs) => bs.map((b) => (b.id === id ? { ...b, ...fn(b) } : b)), key)
   const updateActive = (fn, key = null) => update(active.id, fn, key)
 
-  // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z e Ctrl+Y; num <input> fica o desfazer nativo.
-  useEffect(() => {
-    const onKey = (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || !isAppUndoTarget(e.target)) return
-      const k = e.key.toLowerCase()
-      if (k === 'z') setHist(e.shiftKey ? redo : undo)
-      else if (k === 'y' && !e.shiftKey) setHist(redo)
-      else return
-      e.preventDefault()
+  // Atalhos globais (a tabela fica em shortcuts.js). O listener é um só; a
+  // ref aponta sempre para o handler do último render, com o estado atual.
+  const [helpOpen, setHelpOpen] = useState(false)
+  const closeHelp = useCallback(() => setHelpOpen(false), [])
+  const onShortcut = useRef(null)
+  onShortcut.current = (e) => {
+    const action = shortcutFor(e)
+    if (!action) return
+    const canvas = canvasRef.current
+    if (action.bank !== undefined) {
+      if (!banks[action.bank]) return
+      setActiveId(banks[action.bank].id)
+    } else if (action === 'undo') setHist(undo)
+    else if (action === 'redo') setHist(redo)
+    else if (action === 'toggleSide') setSideHidden((h) => !h)
+    else if (action === 'toggleFocus') toggleFocus()
+    else if (action === 'help') setHelpOpen(true)
+    else if (action === 'search') canvas?.openSearch()
+    else canvas?.[action]() // fit, fitActive, zoomIn, zoomOut, zoomReset, toggleMinimap
+    e.preventDefault()
+  }
+  // Ctrl+E: do editor vai para o canvas (tira o foco, e as teclas de uma letra
+  // passam a valer); de qualquer outro lugar vai para o editor, abrindo o painel.
+  const focusEditor = useRef(false)
+  const toggleFocus = () => {
+    if (editorRef.current?.isFocused()) {
+      document.activeElement.blur()
+      return
     }
+    if (sideHidden) {
+      focusEditor.current = true // o Editor ainda vai montar
+      setSideHidden(false)
+    } else editorRef.current?.focus()
+  }
+  useEffect(() => {
+    if (!focusEditor.current || !editorRef.current) return
+    focusEditor.current = false
+    editorRef.current.focus()
+  })
+  useEffect(() => {
+    const onKey = (e) => onShortcut.current(e)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
@@ -300,14 +333,24 @@ export default function App() {
     [],
   )
 
+  // Editor: Tab/Shift+Tab indentam e Ctrl+/ comenta as linhas da seleção;
+  // Ctrl+Enter centraliza no canvas a tabela onde está o cursor.
   const onKeyDown = (e) => {
-    if (e.key !== 'Tab') return
-    e.preventDefault()
     const el = e.target
     const { selectionStart: s, selectionEnd: end } = el
-    const sql = active.sql
-    updateActive((b) => withSql(b, sql.slice(0, s) + '  ' + sql.slice(end)), `sql:${active.id}`)
-    requestAnimationFrame(() => el.setSelectionRange(s + 2, s + 2))
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+      e.preventDefault()
+      const t = tableAt(schema.tables, s)
+      if (t) canvasRef.current?.centerTable(active.id, t)
+      return
+    }
+    let out
+    if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) out = indent(active.sql, s, end, e.shiftKey)
+    else if (e.key === '/' && (e.ctrlKey || e.metaKey) && !e.altKey) out = toggleComment(active.sql, s, end)
+    else return
+    e.preventDefault()
+    if (out.text !== active.sql) updateActive((b) => withSql(b, out.text), `sql:${active.id}`)
+    requestAnimationFrame(() => el.setSelectionRange(out.start, out.end))
   }
 
   return (
@@ -319,7 +362,7 @@ export default function App() {
           onClick={() => setSideHidden((h) => !h)}
           aria-pressed={!sideHidden}
           aria-label={sideHidden ? 'Mostrar o SQL' : 'Esconder o SQL'}
-          title={sideHidden ? 'Mostrar o SQL' : 'Esconder o SQL'}
+          title={`${sideHidden ? 'Mostrar o SQL' : 'Esconder o SQL'} (Ctrl+B)`}
         >
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <rect x="1.5" y="2.5" width="13" height="11" rx="2" />
@@ -355,7 +398,7 @@ export default function App() {
           canShare={visible.length > 0}
           canExport={visible.some((b) => b.schema.tables.length > 0)}
           onShare={share}
-          onExport={(format) => exportRef.current?.exportAs(format)}
+          onExport={(format) => canvasRef.current?.exportAs(format)}
         />
       </header>
       <main>
@@ -403,13 +446,23 @@ export default function App() {
           onToggleAllCollapsed={toggleAllCollapsed}
           onPin={onPin}
           onOrganize={onOrganize}
-          exportRef={exportRef}
+          canvasRef={canvasRef}
         />
         {/* Temporário: fora do caminho até ganhar um lugar definitivo. */}
         <div className="examples-corner">
           <ExamplesMenu examples={EXAMPLES} onPick={loadExample} />
+          <button
+            type="button"
+            className="share-button help-button"
+            onClick={() => setHelpOpen(true)}
+            title="Atalhos de teclado (?)"
+            aria-label="Atalhos de teclado"
+          >
+            ?
+          </button>
         </div>
       </main>
+      {helpOpen && <ShortcutsHelp onClose={closeHelp} />}
     </div>
   )
 }

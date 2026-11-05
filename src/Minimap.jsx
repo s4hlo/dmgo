@@ -1,34 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
 import { fitBox, worldBox } from './layout.js'
 
 const W = 180
 const H = 120
 const PAD = 6
 const MIN_CANVAS = 480
-const STORE = 'dmgo:minimapHidden'
-
-function loadHidden() {
-  try {
-    return localStorage.getItem(STORE) === 'true'
-  } catch {
-    return false
-  }
-}
-
 // Visão geral do canvas: molduras, tabelas e a área visível. Clicar ou
 // arrastar chama onCenter(x, y) com o ponto do mundo sob o ponteiro.
-// O hover mostra um botão para escondê-lo; escondido, fica só um botão para reabrir.
-export default function Minimap({ views, view, size, onCenter }) {
+// O hover mostra um botão para escondê-lo; escondido, fica só um botão para
+// reabrir. `hidden` vem de fora (o atalho M também alterna); onHiddenChange(bool).
+export default function Minimap({ views, view, size, hidden, onHiddenChange, onCenter }) {
   // Durante o arraste a escala fica congelada (a área visível muda a cada passo).
   const dragging = useRef(null)
-  const [hidden, setHidden] = useState(loadHidden)
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORE, String(hidden))
-    } catch {
-      // Armazenamento indisponível: segue sem persistir.
-    }
-  }, [hidden])
   const world = worldBox(views)
   // Canvas estreito: o minimapa ficaria embaixo da barra de zoom.
   if (!world || size.width < MIN_CANVAS || !views.some((v) => v.layout.size > 0)) return null
@@ -38,9 +21,9 @@ export default function Minimap({ views, view, size, onCenter }) {
       <button
         type="button"
         className="minimap-show"
-        onClick={() => setHidden(false)}
+        onClick={() => onHiddenChange(false)}
         aria-label="Mostrar minimapa"
-        title="Mostrar minimapa"
+        title="Mostrar minimapa (M)"
       >
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
           <rect x="1.5" y="3" width="13" height="10" rx="1.5" />
@@ -106,9 +89,9 @@ export default function Minimap({ views, view, size, onCenter }) {
       <button
         type="button"
         className="minimap-hide"
-        onClick={() => setHidden(true)}
+        onClick={() => onHiddenChange(true)}
         aria-label="Esconder minimapa"
-        title="Esconder minimapa"
+        title="Esconder minimapa (M)"
       >
         <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
           <path d="M3 3l6 6M9 3l-6 6" />

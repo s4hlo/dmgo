@@ -115,6 +115,8 @@ main {
   top: 12px;
   right: 12px;
   z-index: 5;
+  display: flex;
+  gap: 6px;
 }
 
 .examples-corner .share-button {
@@ -1087,4 +1089,108 @@ header button.share-button:disabled {
   top: calc(100% + 4px);
   right: 0;
   min-width: 190px;
+}
+
+/* Mesmo visual do Exemplos, quadrado. */
+.examples-corner .help-button {
+  justify-content: center;
+  width: 24px;
+  padding: 4px 0;
+  font-weight: 700;
+}
+
+.shortcuts-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.35);
+}
+
+.shortcuts {
+  width: min(440px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 16px 20px 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.2);
+  outline: none;
+}
+
+.shortcuts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.shortcuts h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.shortcuts-close {
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.shortcuts-close:hover {
+  color: var(--text);
+}
+
+.shortcuts h3 {
+  margin: 16px 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.shortcuts dl {
+  margin: 0;
+}
+
+.shortcuts-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+
+.shortcuts-row dt {
+  flex: 0 0 132px;
+  color: var(--muted);
+}
+
+.shortcuts-row dd {
+  margin: 0;
+}
+
+.shortcuts kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: 12px var(--mono);
+  text-align: center;
+}
+
+.shortcuts-note {
+  margin: 16px 0 0;
+  font-size: 12px;
+  color: var(--muted);
 }

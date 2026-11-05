@@ -33,6 +33,3 @@ export function redo(h) {
   if (h.future.length === 0) return h
   return { past: [...h.past, h.present], present: h.future[0], future: h.future.slice(1), key: null, at: 0 }
 }
-
-// Ctrl+Z num <input> (renomear aba, busca) fica com o desfazer nativo do navegador.
-export const isAppUndoTarget = (el) => el?.tagName !== 'INPUT'

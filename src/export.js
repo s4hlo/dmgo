@@ -19,7 +19,9 @@ const PROPS = [
 ]
 // Não vão para o arquivo: áreas invisíveis de hover e os balões de comentário
 // (só servem para abrir o tooltip na tela).
-const SKIP = '.edge-hit, .note'
+const SKIP = '.edge-hit, .note, .col-hl'
+// Estados que só fazem sentido na tela (hover, cursor do editor, busca, aba ativa).
+const SCREEN_ONLY = ['active', 'focused', 'found', 'selected', 'linked']
 
 export function exportSvg(group, box, background) {
   const clone = group.cloneNode(true)
@@ -28,12 +30,19 @@ export function exportSvg(group, box, background) {
   const src = [group, ...group.querySelectorAll('*')]
   const dst = [clone, ...clone.querySelectorAll('*')]
   const skip = []
-  src.forEach((el, i) => {
-    if (el.matches(SKIP)) skip.push(dst[i])
-    const cs = getComputedStyle(el)
-    dst[i].setAttribute('style', PROPS.map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';'))
-    dst[i].removeAttribute('class')
-  })
+  // Tira os estados de tela só enquanto lê os estilos e devolve em seguida.
+  const removed = src.flatMap((el) => SCREEN_ONLY.filter((c) => el.classList.contains(c)).map((c) => [el, c]))
+  for (const [el, c] of removed) el.classList.remove(c)
+  try {
+    src.forEach((el, i) => {
+      if (el.matches(SKIP)) skip.push(dst[i])
+      const cs = getComputedStyle(el)
+      dst[i].setAttribute('style', PROPS.map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';'))
+      dst[i].removeAttribute('class')
+    })
+  } finally {
+    for (const [el, c] of removed) el.classList.add(c)
+  }
   for (const el of skip) el.remove()
 
   const x = box.x - MARGIN

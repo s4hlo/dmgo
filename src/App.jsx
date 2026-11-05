@@ -357,14 +357,6 @@ export default function App() {
           onShare={share}
           onExport={(format) => exportRef.current?.exportAs(format)}
         />
-        <ExamplesMenu examples={EXAMPLES} onPick={loadExample} />
-        <button
-          type="button"
-          title="Organiza o banco ativo no último modo usado nele (botão direito no canvas para escolher outro)"
-          onClick={() => onOrganize({ kind: 'bank', bankId: active.id }, active.layoutMode ?? 'relations')}
-        >
-          Organizar
-        </button>
       </header>
       <main>
         {!sideHidden && (
@@ -413,6 +405,10 @@ export default function App() {
           onOrganize={onOrganize}
           exportRef={exportRef}
         />
+        {/* Temporário: fora do caminho até ganhar um lugar definitivo. */}
+        <div className="examples-corner">
+          <ExamplesMenu examples={EXAMPLES} onPick={loadExample} />
+        </div>
       </main>
     </div>
   )

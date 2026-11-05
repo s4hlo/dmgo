@@ -99,9 +99,39 @@ header button.chip[aria-pressed='true'] {
 }
 
 main {
+  position: relative;
   flex: 1;
   display: flex;
   min-height: 0;
+}
+
+/* Botão "Exemplos" (temporário) no canto de cima à direita do canvas. */
+.examples-corner {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 5;
+}
+
+.examples-corner .share-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.examples-corner .share-button:hover {
+  opacity: 1;
+  color: var(--text);
+  border-color: var(--accent);
 }
 
 .side {

@@ -65,8 +65,7 @@ clicar no aviso seleciona o trecho.
     entre schemas.
   - *Em grade*: ignora as FKs, na ordem do SQL ou de A a Z.
 
-  O botão "Organizar" do topo repete o último modo usado no banco ativo, e as
-  tabelas novas entram por esse modo.
+  O último modo usado no banco fica salvo, e as tabelas novas entram por ele.
 - **Centralizar banco** (botão direito no banco): enquadra só aquele banco na
   tela, sem passar de 100% de zoom.
 - **Fixar banco** (botão direito, com mais de um banco na tela): a moldura não

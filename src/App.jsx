@@ -177,9 +177,18 @@ export default function App() {
       ),
     [setBanks],
   )
-  const tableKeys = schema.tables.map((t) => t.name.toLowerCase())
-  const allCollapsed = tableKeys.length > 0 && tableKeys.every((k) => active.collapsed?.includes(k))
-  const toggleAllCollapsed = () => updateActive(() => ({ collapsed: allCollapsed ? [] : tableKeys }))
+  const toggleAllCollapsed = useCallback(
+    (id) =>
+      setBanks((bs) =>
+        bs.map((b) => {
+          if (b.id !== id) return b
+          const keys = parse(b.sql).tables.map((t) => t.name.toLowerCase())
+          const all = keys.length > 0 && keys.every((k) => b.collapsed?.includes(k))
+          return { ...b, collapsed: all ? [] : keys }
+        }),
+      ),
+    [setBanks],
+  )
 
   // Abrir um link #b=...: os bancos dele entram como abas novas.
   useEffect(() => {
@@ -320,15 +329,6 @@ export default function App() {
         <button type="button" onClick={loadSample} title="Abrir o SQL de exemplo numa aba nova">
           Exemplo
         </button>
-        <button
-          type="button"
-          onClick={toggleAllCollapsed}
-          disabled={tableKeys.length === 0}
-          aria-pressed={allCollapsed}
-          title="Mostrar só PK e FK em todas as tabelas desta aba"
-        >
-          Só chaves
-        </button>
         <button type="button" onClick={() => updateActive(() => ({ positions: {} }))}>
           Organizar
         </button>
@@ -375,6 +375,7 @@ export default function App() {
           onMoveBank={onMoveBank}
           onPlace={onPlace}
           onToggleCollapse={toggleCollapse}
+          onToggleAllCollapsed={toggleAllCollapsed}
         />
       </main>
     </div>

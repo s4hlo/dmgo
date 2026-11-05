@@ -32,6 +32,7 @@ const zoomAt = (factor, px, py) => (v) => {
 //   onSelect(bankId)                      clique em qualquer parte de um banco
 //   onOpenTable(bankId, tabela)           clique (sem arrastar) numa tabela
 //   onToggleCollapse(bankId, tabela)      recolhe/expande a tabela (só chaves)
+//   onToggleAllCollapsed(bankId)          recolhe/expande todas as tabelas do banco
 // `focus`: { bankId, table } destacada pelo cursor do editor, ou null.
 // `fitKey`: mudar o valor enquadra todos os bancos de novo.
 export default function Diagram({
@@ -45,12 +46,16 @@ export default function Diagram({
   onSelect,
   onOpenTable,
   onToggleCollapse,
+  onToggleAllCollapsed,
 }) {
   const svgRef = useRef(null)
   const wrapRef = useRef(null)
   const drag = useRef(null)
   const contentRef = useRef(null)
   const [tip, setTip] = useState(null)
+  // Menu do botão direito: { bankId, x, y } em coordenadas do container.
+  const [menu, setMenu] = useState(null)
+  const menuRef = useRef(null)
   const [view, setView] = useState({ x: 0, y: 0, k: 1 })
   const [query, setQuery] = useState('')
   const [hit, setHit] = useState(0)
@@ -104,6 +109,7 @@ export default function Diagram({
     const onWheel = (e) => {
       e.preventDefault()
       setTip(null)
+      setMenu(null)
       const rect = svg.getBoundingClientRect()
       setView(zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - rect.left, e.clientY - rect.top))
     }
@@ -189,6 +195,45 @@ export default function Diagram({
     lastClick.current = { bankId: d.bankId, table: d.table, at: now }
     onOpenTable?.(d.bankId, d.table)
   }
+
+  const openMenu = (e, v) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setTip(null)
+    onSelect(v.bank.id)
+    const w = wrapRef.current.getBoundingClientRect()
+    setMenu({ bankId: v.bank.id, x: e.clientX - w.left, y: e.clientY - w.top })
+  }
+
+  // O menu fecha ao clicar fora, com Esc ou se a janela mudar de tamanho.
+  useEffect(() => {
+    if (!menu) return
+    const close = () => setMenu(null)
+    const onDown = (e) => !menuRef.current?.contains(e.target) && close()
+    const onKey = (e) => e.key === 'Escape' && close()
+    window.addEventListener('pointerdown', onDown, true)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('resize', close)
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', close)
+    }
+  }, [menu])
+
+  // Mantém o menu dentro do canvas.
+  useLayoutEffect(() => {
+    const el = menuRef.current
+    if (!el) return
+    const w = wrapRef.current.getBoundingClientRect()
+    el.style.left = `${Math.max(4, Math.min(menu.x, w.width - el.offsetWidth - 4))}px`
+    el.style.top = `${Math.max(4, Math.min(menu.y, w.height - el.offsetHeight - 4))}px`
+    el.querySelector('button')?.focus()
+  }, [menu])
+
+  const menuView = menu && views.find((v) => v.bank.id === menu.bankId)
+  const menuKeys = menuView ? menuView.bank.schema.tables.map((t) => t.name.toLowerCase()) : []
+  const menuAllCollapsed = menuKeys.length > 0 && menuKeys.every((k) => menuView.bank.collapsed?.includes(k))
 
   // Tooltip posicionado logo abaixo do balão, em coordenadas do container.
   const showTip = (e, text) => {
@@ -299,6 +344,7 @@ export default function Diagram({
               found={current?.bankId === v.bank.id ? current.table : null}
               exporting={exporting}
               onPointerDown={(e, target) => onPointerDown(e, v, target)}
+              onContextMenu={(e) => openMenu(e, v)}
               onToggle={(k) => {
                 onSelect(v.bank.id)
                 onToggleCollapse(v.bank.id, k)
@@ -354,6 +400,27 @@ export default function Diagram({
             <path d="M9.25 9.25 13 13" />
           </svg>
         </button>
+      )}
+
+      {menuView && (
+        <div className="context-menu" role="menu" ref={menuRef} style={{ left: menu.x, top: menu.y }}>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={menuKeys.length === 0}
+            title="Recolhidas, as tabelas mostram só as colunas PK e FK"
+            onClick={() => {
+              onToggleAllCollapsed(menu.bankId)
+              setMenu(null)
+            }}
+          >
+            {/* Setas para dentro (recolher) ou para fora (expandir). */}
+            <svg className="context-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d={menuAllCollapsed ? 'M5 6l3-3 3 3M5 10l3 3 3-3' : 'M5 3l3 3 3-3M5 13l3-3 3 3'} />
+            </svg>
+            {menuAllCollapsed ? 'Expandir tabelas' : 'Recolher tabelas'}
+          </button>
+        </div>
       )}
 
       {tip && (

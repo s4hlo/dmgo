@@ -203,6 +203,7 @@ function CollapseToggle({ x, y, collapsed, onToggle }) {
 // `found`: tabela atual da busca (chave) ou null.
 // `onToggle(chave)`: recolhe/expande a tabela.
 // `exporting`: desenho para SVG/PNG, sem o botão de recolher.
+// `onContextMenu(e)`: botão direito em qualquer parte do banco.
 export default function Bank({
   view,
   framed,
@@ -212,6 +213,7 @@ export default function Bank({
   exporting,
   onPointerDown,
   onToggle,
+  onContextMenu,
   onShowTip,
   onHideTip,
 }) {
@@ -292,7 +294,7 @@ export default function Bank({
 
 
   return (
-    <g className="bank" transform={`translate(${offset.x} ${offset.y})`}>
+    <g className="bank" transform={`translate(${offset.x} ${offset.y})`} onContextMenu={onContextMenu}>
       {framed && (
         <g className={`bank-frame${selected ? ' selected' : ''}`} onPointerDown={(e) => onPointerDown(e, { bank: true })}>
           <rect x={box.x} y={box.y} width={box.width} height={box.height} rx={14} />

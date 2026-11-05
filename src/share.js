@@ -1,6 +1,8 @@
 // Link compartilhável: bancos em JSON, comprimidos (deflate-raw) e em base64url,
 // no hash da URL (#b=...). Nada sai do navegador.
 
+import { MODES } from './layout.js'
+
 const VERSION = 1
 
 const pipe = async (bytes, stream) =>
@@ -20,13 +22,14 @@ function fromBase64Url(text) {
 export async function encodeBanks(banks) {
   const payload = {
     v: VERSION,
-    banks: banks.map(({ name, sql, visible, positions, groups, collapsed }) => ({
+    banks: banks.map(({ name, sql, visible, positions, groups, collapsed, layoutMode }) => ({
       name,
       sql,
       visible,
       positions,
       groups,
       collapsed,
+      layoutMode,
     })),
   }
   const json = new TextEncoder().encode(JSON.stringify(payload))
@@ -58,6 +61,7 @@ export async function decodeBanks(text) {
       positions: validPositions(b.positions),
       groups: Array.isArray(b.groups) ? b.groups.filter((g) => typeof g === 'string') : [],
       collapsed: Array.isArray(b.collapsed) ? b.collapsed.filter((k) => typeof k === 'string') : [],
+      ...(MODES.includes(b.layoutMode) ? { layoutMode: b.layoutMode } : {}),
     }
   })
 }

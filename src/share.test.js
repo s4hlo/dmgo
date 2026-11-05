@@ -40,3 +40,13 @@ test('link antigo sem "collapsed" abre com tudo expandido', async () => {
   const { collapsed: _, ...old } = bank
   expect((await decodeBanks(await encodeBanks([old])))[0].collapsed).toEqual([])
 })
+
+test('layoutMode vai e volta pelo link', async () => {
+  const [b] = await decodeBanks(await encodeBanks([{ ...bank, layoutMode: 'grid-az' }]))
+  expect(b.layoutMode).toBe('grid-az')
+})
+
+test('layoutMode inválido é descartado', async () => {
+  const [b] = await decodeBanks(await encodeBanks([{ ...bank, layoutMode: 'xyz' }]))
+  expect('layoutMode' in b).toBe(false)
+})

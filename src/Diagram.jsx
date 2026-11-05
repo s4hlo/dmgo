@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import Bank from './Bank.jsx'
 import Minimap from './Minimap.jsx'
-import { BANK_GAP, bankLayout, worldBox } from './layout.js'
+import { BANK_GAP, BANK_LABEL, BANK_PAD, GROUP_LABEL, GROUP_PAD, bankLayout, worldBox } from './layout.js'
 import { searchTables } from './navigate.js'
+import { PIN_PATH } from './Bank.jsx'
 import { downloadPng, downloadSvg, exportName, exportSvg } from './export.js'
 
 const MIN_ZOOM = 0.2
@@ -17,6 +18,40 @@ function fitView(world, width, height) {
   const k = clampZoom(Math.min(1, (width - FIT_PAD * 2) / world.width, (height - FIT_PAD * 2) / world.height))
   return { k, x: (width - world.width * k) / 2 - world.x * k, y: (height - world.height * k) / 2 - world.y * k }
 }
+
+const unionBox = (a, b) => {
+  const x = Math.min(a.x, b.x)
+  const y = Math.min(a.y, b.y)
+  return {
+    x,
+    y,
+    width: Math.max(a.x + a.width, b.x + b.width) - x,
+    height: Math.max(a.y + a.height, b.y + b.height) - y,
+  }
+}
+
+// Num banco fixado, limita o deslocamento (dx, dy) das tabelas `keys` para que
+// elas (com a borda do grupo de schema, se houver) fiquem dentro da moldura.
+function pinnedLimits(v, keys) {
+  const inGroup = new Set(v.groups.flatMap((g) => g.members))
+  const ext = keys.map((k) => {
+    const l = v.layout.get(k)
+    const pad = inGroup.has(k) ? GROUP_PAD : 0
+    const top = inGroup.has(k) ? GROUP_PAD + GROUP_LABEL : 0
+    return { x1: l.x - pad, y1: l.y - top, x2: l.x + l.width + pad, y2: l.y + l.height + pad }
+  })
+  const b = v.box
+  const range = (lo, hi) => [lo, Math.max(lo, hi)]
+  return {
+    x: range(b.x + BANK_PAD - Math.min(...ext.map((e) => e.x1)), b.x + b.width - BANK_PAD - Math.max(...ext.map((e) => e.x2))),
+    y: range(
+      b.y + BANK_LABEL + BANK_PAD - Math.min(...ext.map((e) => e.y1)),
+      b.y + b.height - BANK_PAD - Math.max(...ext.map((e) => e.y2)),
+    ),
+  }
+}
+
+const clamp = (n, [lo, hi]) => Math.min(hi, Math.max(lo, n))
 
 // Multiplica o zoom por `factor` mantendo fixo o ponto (px, py) da tela.
 const zoomAt = (factor, px, py) => (v) => {
@@ -33,6 +68,7 @@ const zoomAt = (factor, px, py) => (v) => {
 //   onOpenTable(bankId, tabela)           clique (sem arrastar) numa tabela
 //   onToggleCollapse(bankId, tabela)      recolhe/expande a tabela (só chaves)
 //   onToggleAllCollapsed(bankId)          recolhe/expande todas as tabelas do banco
+//   onPin(bankId, box | null)             fixa a moldura do banco (box relativo ao banco) ou solta
 // `focus`: { bankId, table } destacada pelo cursor do editor, ou null.
 // `fitKey`: mudar o valor enquadra todos os bancos de novo.
 export default function Diagram({
@@ -47,6 +83,7 @@ export default function Diagram({
   onOpenTable,
   onToggleCollapse,
   onToggleAllCollapsed,
+  onPin,
 }) {
   const svgRef = useRef(null)
   const wrapRef = useRef(null)
@@ -78,10 +115,12 @@ export default function Diagram({
   // Layout de cada banco. Banco sem `offset` vai para a direita do banco
   // mais à direita; o App grava essa posição via onPlace.
   const views = useMemo(() => {
-    const out = banks.map((bank) => ({
-      bank,
-      ...bankLayout(bank.schema, bank.groups, bank.positions, exporting ? [] : bank.collapsed),
-    }))
+    const out = banks.map((bank) => {
+      const v = { bank, ...bankLayout(bank.schema, bank.groups, bank.positions, exporting ? [] : bank.collapsed) }
+      // Banco fixado: a moldura não muda. Na exportação, cresce se preciso para nada ficar cortado.
+      if (bank.pinned) v.box = exporting ? unionBox(bank.pinned, v.box) : bank.pinned
+      return v
+    })
     let right = Math.max(
       -Infinity,
       ...out.filter((v) => v.bank.offset).map((v) => v.bank.offset.x + v.box.x + v.box.width),
@@ -144,8 +183,12 @@ export default function Diagram({
     e.stopPropagation()
     setTip(null)
     if (v) onSelect(v.bank.id)
+    // Banco fixado não sai do lugar: arrastar a moldura move o canvas.
+    if (target?.bank && v.bank.pinned) target = null
     svgRef.current.setPointerCapture(e.pointerId)
     drag.current = {
+      // Sem moldura na tela (um banco só), a fixação não prende as tabelas.
+      limits: target?.keys && v.bank.pinned && views.length > 1 ? pinnedLimits(v, target.keys) : null,
       bankId: v?.bank.id,
       keys: target?.keys,
       table: target?.table ?? null,
@@ -160,9 +203,13 @@ export default function Diagram({
   const onPointerMove = (e) => {
     const d = drag.current
     if (!d) return
-    const dx = (e.clientX - d.sx) / view.k
-    const dy = (e.clientY - d.sy) / view.k
+    let dx = (e.clientX - d.sx) / view.k
+    let dy = (e.clientY - d.sy) / view.k
     if (d.keys) {
+      if (d.limits) {
+        dx = clamp(dx, d.limits.x)
+        dy = clamp(dy, d.limits.y)
+      }
       onMove(
         d.bankId,
         Object.fromEntries(d.keys.map((k) => [k, { x: d.origins[k].x + dx, y: d.origins[k].y + dy }])),
@@ -339,6 +386,7 @@ export default function Diagram({
               key={v.bank.id}
               view={v}
               framed={views.length > 1}
+              pinned={!!v.bank.pinned && !exporting}
               selected={v.bank.id === activeId}
               focused={focus?.bankId === v.bank.id ? focus.table : null}
               found={current?.bankId === v.bank.id ? current.table : null}
@@ -420,6 +468,23 @@ export default function Diagram({
             </svg>
             {menuAllCollapsed ? 'Expandir tabelas' : 'Recolher tabelas'}
           </button>
+          {/* Só existe moldura (e então o que fixar) com mais de um banco na tela. */}
+          {views.length > 1 && (
+            <button
+              type="button"
+              role="menuitem"
+              title="Fixado, o banco não muda de tamanho nem de lugar; as tabelas ainda se movem dentro dele"
+              onClick={() => {
+                onPin(menu.bankId, menuView.bank.pinned ? null : menuView.box)
+                setMenu(null)
+              }}
+            >
+              <svg className="context-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d={PIN_PATH} />
+              </svg>
+              {menuView.bank.pinned ? 'Soltar banco' : 'Fixar banco'}
+            </button>
+          )}
         </div>
       )}
 

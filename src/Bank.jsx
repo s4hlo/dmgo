@@ -19,6 +19,9 @@ import {
   schemaOf,
 } from './layout.js'
 
+// Alfinete (16×16, só traço): cabeça, corpo e ponta.
+export const PIN_PATH = 'M5.5 2h5M6.5 2v4L4.5 9h7L9.5 6V2M8 9v5'
+
 const STUB = 30 // trecho reto da linha junto à tabela, onde ficam os símbolos
 
 // Símbolos da notação pé de galinha na ponta `p` (dir aponta para fora da tabela).
@@ -199,6 +202,7 @@ function CollapseToggle({ x, y, collapsed, onToggle }) {
 // desenhado em coordenadas relativas ao banco.
 // `onPointerDown(e, target)`: target = { keys } move tabelas, { bank: true } move o banco.
 // `framed`: desenha a moldura com o nome (só faz sentido com mais de um banco na tela).
+// `pinned`: banco fixado; mostra o alfinete antes do nome.
 // `focused`: tabela destacada pelo cursor do editor (chave) ou null.
 // `found`: tabela atual da busca (chave) ou null.
 // `onToggle(chave)`: recolhe/expande a tabela.
@@ -207,6 +211,7 @@ function CollapseToggle({ x, y, collapsed, onToggle }) {
 export default function Bank({
   view,
   framed,
+  pinned,
   selected,
   focused,
   found,
@@ -296,10 +301,22 @@ export default function Bank({
   return (
     <g className="bank" transform={`translate(${offset.x} ${offset.y})`} onContextMenu={onContextMenu}>
       {framed && (
-        <g className={`bank-frame${selected ? ' selected' : ''}`} onPointerDown={(e) => onPointerDown(e, { bank: true })}>
+        <g
+          className={`bank-frame${selected ? ' selected' : ''}${pinned ? ' pinned' : ''}`}
+          onPointerDown={(e) => onPointerDown(e, { bank: true })}
+        >
           <rect x={box.x} y={box.y} width={box.width} height={box.height} rx={14} />
           <line x1={box.x} x2={box.x + box.width} y1={box.y + BANK_LABEL} y2={box.y + BANK_LABEL} />
-          <text x={box.x + 16} y={box.y + BANK_LABEL / 2 + 5}>
+          {pinned && (
+            <path
+              className="bank-pin"
+              transform={`translate(${box.x + 12} ${box.y + BANK_LABEL / 2 - 8})`}
+              d={PIN_PATH}
+            >
+              <title>Banco fixado</title>
+            </path>
+          )}
+          <text x={box.x + (pinned ? 32 : 16)} y={box.y + BANK_LABEL / 2 + 5}>
             {bank.name}
           </text>
           {schema.tables.length === 0 && (

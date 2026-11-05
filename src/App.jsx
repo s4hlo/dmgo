@@ -261,6 +261,10 @@ export default function App() {
     (id, offset) => setBanks((bs) => bs.map((b) => (b.id === id ? { ...b, offset } : b)), `bank:${id}`),
     [setBanks],
   )
+  const onPin = useCallback(
+    (id, pinned) => setBanks((bs) => bs.map((b) => (b.id === id ? { ...b, pinned } : b))),
+    [setBanks],
+  )
   // Posição automática de banco novo: não é um passo de desfazer.
   const onPlace = useCallback(
     (offsets) =>
@@ -376,6 +380,7 @@ export default function App() {
           onPlace={onPlace}
           onToggleCollapse={toggleCollapse}
           onToggleAllCollapsed={toggleAllCollapsed}
+          onPin={onPin}
         />
       </main>
     </div>

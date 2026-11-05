@@ -41,6 +41,8 @@ clicar no aviso seleciona o trecho.
 
 - **Abas**: `+` cria um banco, o olho mostra/esconde no canvas, duplo clique
   renomeia, `×` fecha.
+- **Exemplo**: abre numa aba nova um SQL que mostra tudo que o dmgo entende
+  (schemas, ENUM, view, índices, 1:1, N:M, autorreferência, comentários...).
 - **Canvas**: arraste o fundo para mover, a roda do mouse para zoom, arraste
   tabelas, grupos de schema ou a moldura do banco. "Organizar" refaz o layout
   automático da aba ativa.

@@ -31,7 +31,8 @@ const zoomAt = (factor, px, py) => (v) => {
 //   onSelect(bankId)                      clique em qualquer parte de um banco
 //   onOpenTable(bankId, tabela)           clique (sem arrastar) numa tabela
 // `focus`: { bankId, table } destacada pelo cursor do editor, ou null.
-export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, onPlace, onSelect, onOpenTable }) {
+// `fitKey`: mudar o valor enquadra todos os bancos de novo.
+export default function Diagram({ banks, activeId, focus, fitKey = 0, onMove, onMoveBank, onPlace, onSelect, onOpenTable }) {
   const svgRef = useRef(null)
   const wrapRef = useRef(null)
   const drag = useRef(null)
@@ -106,14 +107,14 @@ export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, on
     setView(fitView(worldBox(views), width, height))
   }
 
-  // Ao abrir a página, enquadra as tabelas uma vez (assim que existir alguma).
-  const fitted = useRef(false)
+  // Enquadra ao abrir a página (assim que existir tabela) e a cada novo fitKey.
+  const fitted = useRef(null)
   useLayoutEffect(() => {
-    if (fitted.current || !views.some((v) => v.layout.size > 0)) return
-    fitted.current = true
+    if (fitted.current === fitKey || !views.some((v) => v.layout.size > 0)) return
+    fitted.current = fitKey
     const { width, height } = svgRef.current.getBoundingClientRect()
     setView(fitView(worldBox(views), width, height))
-  }, [views])
+  }, [views, fitKey])
 
   // target: null = mover o canvas; { keys } = mover tabelas; { bank: true } = mover o banco.
   const onPointerDown = (e, v, target) => {

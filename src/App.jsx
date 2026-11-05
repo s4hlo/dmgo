@@ -4,6 +4,8 @@ import Editor from './Editor.jsx'
 import Tabs from './Tabs.jsx'
 import Warnings from './Warnings.jsx'
 import Splitter from './Splitter.jsx'
+import { SAMPLE } from './sample.js'
+import { nextName } from './banks.js'
 import { schemaColor, schemaOf } from './layout.js'
 import { parseSQL } from './parser.js'
 import { tableAt } from './navigate.js'
@@ -12,58 +14,6 @@ import { createHistory, isAppUndoTarget, push, redo, replace, undo } from './his
 import './App.css'
 
 
-const SAMPLE = `-- Escreva seu DDL aqui. O diagrama atualiza enquanto você digita.
-
--- Dois schemas: "auth" guarda os usuários e "blog" guarda o conteúdo.
-CREATE SCHEMA auth;
-CREATE SCHEMA blog;
-
-CREATE TABLE auth.users (
-  id SERIAL PRIMARY KEY,
-  name VARCHAR(100) NOT NULL,
-  email VARCHAR(255) NOT NULL UNIQUE,
-  created_at TIMESTAMP DEFAULT now()
-);
-
--- 1:N dentro do mesmo schema: um usuário tem muitas sessões.
-CREATE TABLE auth.sessions (
-  id SERIAL PRIMARY KEY,
-  user_id INT NOT NULL REFERENCES auth.users(id),
-  expires_at TIMESTAMP NOT NULL
-);
-
--- 1:N entre schemas: um usuário (auth) escreve muitos posts (blog).
--- A FK fica no lado "muitos" (blog.posts.author_id).
-CREATE TABLE blog.posts (
-  id SERIAL PRIMARY KEY,
-  author_id INT NOT NULL REFERENCES auth.users(id),
-  title VARCHAR(200) NOT NULL,
-  body TEXT,
-  published_at TIMESTAMP
-);
-
--- N:1  muitos comentários pertencem a um post.
--- É o mesmo tipo de relação, lida a partir do outro lado.
-CREATE TABLE blog.comments (
-  id SERIAL PRIMARY KEY,
-  post_id INT NOT NULL,
-  body TEXT NOT NULL,
-  FOREIGN KEY (post_id) REFERENCES blog.posts(id)
-);
-
--- N:M  um post tem muitas tags e uma tag está em muitos posts.
--- SQL não tem N:M direto: usa-se uma tabela de junção com duas FKs.
-CREATE TABLE blog.tags (
-  id SERIAL PRIMARY KEY,
-  name VARCHAR(50) NOT NULL UNIQUE
-);
-
-CREATE TABLE blog.post_tags (
-  post_id INT NOT NULL REFERENCES blog.posts(id),
-  tag_id INT NOT NULL REFERENCES blog.tags(id),
-  PRIMARY KEY (post_id, tag_id)
-);
-`
 
 
 function load(name, fallback) {
@@ -85,18 +35,10 @@ function save(name, value) {
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
-// "Banco N" com o menor N livre.
-function nextName(banks) {
-  const names = new Set(banks.map((b) => b.name))
-  let n = 1
-  while (names.has(`Banco ${n}`)) n++
-  return `Banco ${n}`
-}
-
-const newBank = (banks) => ({
+const newBank = (banks, name = nextName(banks, 'Banco', true), sql = '') => ({
   id: newId(),
-  name: nextName(banks),
-  sql: '',
+  name,
+  sql,
   visible: true,
   positions: {},
   groups: [],
@@ -248,10 +190,13 @@ export default function App() {
     setTimeout(() => setShareLabel(null), 2000)
   }
 
+  // "Exemplo" abre o SQL de exemplo numa aba nova e enquadra o canvas.
+  const [fitKey, setFitKey] = useState(0)
   const loadSample = () => {
-    const sql = active.sql
-    if (sql.trim() && sql !== SAMPLE && !window.confirm(`Substituir o SQL de "${active.name}" pelo exemplo?`)) return
-    updateActive(() => ({ sql: SAMPLE, positions: {} }))
+    const bank = newBank(banks, nextName(banks, 'Exemplo'), SAMPLE)
+    setBanks((bs) => [...bs, bank])
+    setActiveId(bank.id)
+    setFitKey((k) => k + 1)
   }
 
   const addBank = () => {
@@ -338,7 +283,7 @@ export default function App() {
         >
           {shareLabel ?? 'Compartilhar'}
         </button>
-        <button type="button" onClick={loadSample}>
+        <button type="button" onClick={loadSample} title="Abrir o SQL de exemplo numa aba nova">
           Exemplo
         </button>
         <button type="button" onClick={() => updateActive(() => ({ positions: {} }))}>
@@ -376,6 +321,7 @@ export default function App() {
           banks={visible}
           activeId={active.id}
           focus={focus}
+          fitKey={fitKey}
           onSelect={setActiveId}
           onOpenTable={openTable}
           onMove={onMove}

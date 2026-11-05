@@ -33,3 +33,9 @@ test('worldBox une as molduras dos bancos já deslocadas', async () => {
   expect(worldBox(views)).toEqual({ x: -10, y: -20, width: 240, height: 150 })
   expect(worldBox([])).toBeNull()
 })
+
+test('fitBox encaixa e centraliza a caixa na área', async () => {
+  const { fitBox } = await import('./layout.js')
+  // caixa 200x100 numa área 180x120 com margem 10: escala 0,8, sobra vertical centralizada
+  expect(fitBox({ x: 100, y: 50, width: 200, height: 100 }, 180, 120, 10)).toEqual({ k: 0.8, x: -70, y: -20 })
+})

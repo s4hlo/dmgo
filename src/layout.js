@@ -282,3 +282,14 @@ export function worldBox(views) {
   const y2 = Math.max(...boxes.map((b) => b.y + b.height))
   return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 }
 }
+
+// Transformação mundo → área width×height (com margem `pad`) que encaixa `box`
+// inteira e centralizada: ponto p vira (x + p.x * k, y + p.y * k).
+export function fitBox(box, width, height, pad = 0) {
+  const k = Math.min((width - pad * 2) / box.width, (height - pad * 2) / box.height)
+  return {
+    k,
+    x: pad + (width - pad * 2 - box.width * k) / 2 - box.x * k,
+    y: pad + (height - pad * 2 - box.height * k) / 2 - box.y * k,
+  }
+}

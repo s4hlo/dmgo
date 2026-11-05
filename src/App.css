@@ -455,6 +455,34 @@ main {
   stroke-width: 2.5;
 }
 
+.minimap {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.minimap-bank {
+  fill: none;
+  stroke: var(--border);
+}
+
+.minimap-table {
+  fill: var(--edge);
+  opacity: 0.6;
+}
+
+.minimap-view {
+  fill: color-mix(in srgb, var(--accent) 10%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
 .search {
   position: absolute;
   top: 12px;

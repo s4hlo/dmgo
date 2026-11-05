@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Bank from './Bank.jsx'
+import Minimap from './Minimap.jsx'
 import { BANK_GAP, bankLayout, worldBox } from './layout.js'
 import { searchTables } from './navigate.js'
 import { downloadPng, downloadSvg, exportName, exportSvg } from './export.js'
@@ -32,6 +33,18 @@ export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, on
   const [view, setView] = useState({ x: 0, y: 0, k: 1 })
   const [query, setQuery] = useState('')
   const [hit, setHit] = useState(0)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+
+  // Tamanho do canvas, para o minimapa.
+  useEffect(() => {
+    const svg = svgRef.current
+    const ro = new ResizeObserver(() => {
+      const { width, height } = svg.getBoundingClientRect()
+      setSize({ width, height })
+    })
+    ro.observe(svg)
+    return () => ro.disconnect()
+  }, [])
 
   // Layout de cada banco. Banco sem `offset` vai para a direita do banco
   // mais à direita; o App grava essa posição via onPlace.
@@ -240,6 +253,15 @@ export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, on
           </text>
         )}
       </svg>
+
+      <Minimap
+        views={views}
+        view={view}
+        size={size}
+        onCenter={(x, y) =>
+          setView((v) => ({ k: v.k, x: size.width / 2 - x * v.k, y: size.height / 2 - y * v.k }))
+        }
+      />
 
       <div className="search">
         <input

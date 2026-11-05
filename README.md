@@ -21,6 +21,9 @@ bun run build   # build de produção em dist/
 
 - `CREATE TABLE` com colunas, tipos, `PRIMARY KEY` (de coluna e composta),
   `NOT NULL`, `UNIQUE`, `DEFAULT`, `REFERENCES` e `FOREIGN KEY`.
+- `ON DELETE` / `ON UPDATE` das FKs (`CASCADE`, `SET NULL`, `SET DEFAULT`,
+  `RESTRICT`): aparecem num rótulo no meio da linha (`CASCADE` em vermelho);
+  passar o mouse mostra o texto completo. `NO ACTION` é o padrão e não aparece.
 - `ALTER TABLE [ONLY] ... ADD [CONSTRAINT] PRIMARY KEY / FOREIGN KEY` (formato
   do `pg_dump`) e `ALTER TABLE ... ADD [COLUMN]`.
 - `CREATE [UNIQUE] INDEX ... ON tabela (colunas)` e `KEY`/`INDEX` dentro do
@@ -46,6 +49,10 @@ clicar no aviso seleciona o trecho.
 - **Canvas**: arraste o fundo para mover, a roda do mouse para zoom, arraste
   tabelas, grupos de schema ou a moldura do banco. "Organizar" refaz o layout
   automático da aba ativa.
+- **Só chaves**: a setinha no título de uma tabela (ou um duplo clique nela) esconde as colunas que não
+  são PK, FK nem referenciadas por FK (fica uma linha "+N colunas" para abrir
+  de novo). O botão "Só chaves" no topo faz isso em todas as tabelas da aba.
+  A exportação SVG/PNG sai sempre com todas as colunas.
 - **Clique numa tabela** para abrir o `CREATE` dela no editor. Com o cursor
   dentro de um comando no editor, a tabela fica destacada no canvas.
 - **Busca** (lupa no canto superior esquerdo): Enter vai para o próximo resultado,

@@ -42,6 +42,7 @@ const newBank = (banks, name = nextName(banks, 'Banco', true), sql = '') => ({
   visible: true,
   positions: {},
   groups: [],
+  collapsed: [], // tabelas mostrando só as chaves
   offset: null, // posicionado pelo Diagram quando aparecer
 })
 
@@ -160,6 +161,22 @@ export default function App() {
       groups: b.groups.includes(s) ? b.groups.filter((x) => x !== s) : [...b.groups, s],
       positions: {},
     }))
+
+  // Recolher uma tabela (só PK/FK) ou todas as do banco ativo de uma vez.
+  const toggleCollapse = useCallback(
+    (id, k) =>
+      setBanks((bs) =>
+        bs.map((b) => {
+          if (b.id !== id) return b
+          const cur = b.collapsed ?? []
+          return { ...b, collapsed: cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k] }
+        }),
+      ),
+    [setBanks],
+  )
+  const tableKeys = schema.tables.map((t) => t.name.toLowerCase())
+  const allCollapsed = tableKeys.length > 0 && tableKeys.every((k) => active.collapsed?.includes(k))
+  const toggleAllCollapsed = () => updateActive(() => ({ collapsed: allCollapsed ? [] : tableKeys }))
 
   // Abrir um link #b=...: os bancos dele entram como abas novas.
   useEffect(() => {
@@ -286,6 +303,15 @@ export default function App() {
         <button type="button" onClick={loadSample} title="Abrir o SQL de exemplo numa aba nova">
           Exemplo
         </button>
+        <button
+          type="button"
+          onClick={toggleAllCollapsed}
+          disabled={tableKeys.length === 0}
+          aria-pressed={allCollapsed}
+          title="Mostrar só PK e FK em todas as tabelas desta aba"
+        >
+          Só chaves
+        </button>
         <button type="button" onClick={() => updateActive(() => ({ positions: {} }))}>
           Organizar
         </button>
@@ -327,6 +353,7 @@ export default function App() {
           onMove={onMove}
           onMoveBank={onMoveBank}
           onPlace={onPlace}
+          onToggleCollapse={toggleCollapse}
         />
       </main>
     </div>

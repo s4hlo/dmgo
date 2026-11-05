@@ -18,8 +18,9 @@ const PROPS = [
   'text-decoration',
 ]
 // Não vão para o arquivo: áreas invisíveis de hover e os balões de comentário
-// (só servem para abrir o tooltip na tela).
-const SKIP = '.edge-hit, .note, .col-hl'
+// (só servem para abrir o tooltip na tela). O botão de recolher tabela nem é
+// desenhado no modo exportação do Diagram.
+const SKIP = '.edge-hit, .note, .col-hl, title'
 // Estados que só fazem sentido na tela (hover, cursor do editor, busca, aba ativa).
 const SCREEN_ONLY = ['active', 'focused', 'found', 'selected', 'linked']
 

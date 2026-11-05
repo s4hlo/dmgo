@@ -28,6 +28,9 @@ describe('exemplo', () => {
     // 1:1 (FK que é a PK simples) e opcional (FK que aceita NULL)
     expect(s.refs.some((r) => colOf(r).pk && colOf(r).table.columns.filter((c) => c.pk).length === 1)).toBe(true)
     expect(s.refs.some((r) => !colOf(r).notNull && !colOf(r).pk)).toBe(true)
+    // ON DELETE
+    expect(s.refs.some((r) => r.onDelete === 'CASCADE')).toBe(true)
+    expect(s.refs.some((r) => r.onDelete === 'SET NULL')).toBe(true)
     // PK composta (tabela de junção N:M)
     expect(tables.some((t) => t.columns.filter((c) => c.pk).length >= 2)).toBe(true)
   })

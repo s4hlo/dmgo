@@ -289,3 +289,55 @@ describe('correções da revisão final', () => {
     expect(table(s, 'dbo.T').columns.map((c) => c.name)).toEqual(['x'])
   })
 })
+
+describe('ON DELETE e ON UPDATE', () => {
+  const ref = (s, table) => s.refs.find((r) => r.from.table === table)
+
+  test('inline, FOREIGN KEY de tabela e ALTER TABLE', () => {
+    const s = parseSQL(`
+      CREATE TABLE a (id INT PRIMARY KEY);
+      CREATE TABLE b (a_id INT REFERENCES a(id) ON DELETE CASCADE);
+      CREATE TABLE c (a_id INT, FOREIGN KEY (a_id) REFERENCES a(id) ON UPDATE CASCADE ON DELETE SET NULL);
+      CREATE TABLE d (a_id INT NOT NULL);
+      ALTER TABLE ONLY d ADD CONSTRAINT d_fk FOREIGN KEY (a_id) REFERENCES a(id) ON DELETE RESTRICT;
+    `)
+    expect(ref(s, 'b')).toMatchObject({ onDelete: 'CASCADE' })
+    expect(ref(s, 'b').onUpdate).toBeUndefined()
+    expect(ref(s, 'c')).toMatchObject({ onDelete: 'SET NULL', onUpdate: 'CASCADE' })
+    expect(ref(s, 'd')).toMatchObject({ onDelete: 'RESTRICT' })
+  })
+
+  test('minúsculas, quebra de linha e SET DEFAULT', () => {
+    const s = parseSQL(`
+      CREATE TABLE a (id INT PRIMARY KEY);
+      CREATE TABLE b (a_id INT references a(id) on delete
+        set   default);
+    `)
+    expect(ref(s, 'b').onDelete).toBe('SET DEFAULT')
+  })
+
+  test('NO ACTION é o padrão e não aparece', () => {
+    const s = parseSQL(`
+      CREATE TABLE a (id INT PRIMARY KEY);
+      CREATE TABLE b (a_id INT REFERENCES a(id) ON DELETE NO ACTION);
+    `)
+    expect(ref(s, 'b').onDelete).toBeUndefined()
+  })
+
+  test('FK composta: todas as colunas levam a ação', () => {
+    const s = parseSQL(`
+      CREATE TABLE a (x INT, y INT, PRIMARY KEY (x, y));
+      CREATE TABLE b (x INT, y INT, FOREIGN KEY (x, y) REFERENCES a(x, y) ON DELETE CASCADE);
+    `)
+    expect(s.refs.map((r) => r.onDelete)).toEqual(['CASCADE', 'CASCADE'])
+  })
+
+  test('não confunde com o DEFAULT da coluna', () => {
+    const s = parseSQL(`
+      CREATE TABLE a (id INT PRIMARY KEY);
+      CREATE TABLE b (a_id INT DEFAULT 1 REFERENCES a(id) ON DELETE SET DEFAULT);
+    `)
+    expect(col(s, 'b', 'a_id').default).toBe('1')
+    expect(ref(s, 'b').onDelete).toBe('SET DEFAULT')
+  })
+})

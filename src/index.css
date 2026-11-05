@@ -10,6 +10,7 @@
   --table-head: #eef1f5;
   --pk: #c9861a;
   --fk: #3b6fd8;
+  --danger: #c93c3c;
   --syn-keyword: #8b3fd1;
   --syn-type: #0f7b8a;
   --syn-string: #2f8a3e;
@@ -35,6 +36,7 @@
     --table-head: #262a31;
     --pk: #e0a43a;
     --fk: #7aa5f5;
+    --danger: #f07a7a;
     --syn-keyword: #c49bf5;
     --syn-type: #5cc8d6;
     --syn-string: #8fd18a;

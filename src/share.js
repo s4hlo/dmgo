@@ -20,7 +20,14 @@ function fromBase64Url(text) {
 export async function encodeBanks(banks) {
   const payload = {
     v: VERSION,
-    banks: banks.map(({ name, sql, visible, positions, groups }) => ({ name, sql, visible, positions, groups })),
+    banks: banks.map(({ name, sql, visible, positions, groups, collapsed }) => ({
+      name,
+      sql,
+      visible,
+      positions,
+      groups,
+      collapsed,
+    })),
   }
   const json = new TextEncoder().encode(JSON.stringify(payload))
   return toBase64Url(await pipe(json, new CompressionStream('deflate-raw')))
@@ -50,6 +57,7 @@ export async function decodeBanks(text) {
       visible: b.visible !== false,
       positions: validPositions(b.positions),
       groups: Array.isArray(b.groups) ? b.groups.filter((g) => typeof g === 'string') : [],
+      collapsed: Array.isArray(b.collapsed) ? b.collapsed.filter((k) => typeof k === 'string') : [],
     }
   })
 }

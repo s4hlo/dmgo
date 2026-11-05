@@ -9,6 +9,7 @@ import {
   NOTE_W,
   ROW,
   SCHEMA_CHIP_H,
+  TOGGLE_W,
   baseName,
   chipsWidth,
   defaultLabel,
@@ -86,6 +87,7 @@ function roundedPath(points, radius = 10) {
 
 // Sai reto da tabela (para os símbolos ficarem alinhados) e faz a curva no meio.
 // Se a curva atravessar alguma tabela, desvia por cima ou por baixo dela.
+// Retorna o caminho (`d`) e o ponto do meio (`mid`), onde fica o rótulo da ação.
 function edgePath(a, b, obstacles) {
   const ax = a.x + a.dir * STUB
   const bx = b.x + b.dir * STUB
@@ -99,7 +101,10 @@ function edgePath(a, b, obstacles) {
     blocked = hits(obstacles, cubic(ax, c1, c2, bx, t), cubic(a.y, a.y, b.y, b.y, t))
   }
   if (!blocked) {
-    return `M ${a.x} ${a.y} H ${ax} C ${c1} ${a.y}, ${c2} ${b.y}, ${bx} ${b.y} H ${b.x}`
+    return {
+      d: `M ${a.x} ${a.y} H ${ax} C ${c1} ${a.y}, ${c2} ${b.y}, ${bx} ${b.y} H ${b.x}`,
+      mid: { x: cubic(ax, c1, c2, bx, 0.5), y: (a.y + b.y) / 2 },
+    }
   }
 
   // Desvio: corredor horizontal acima ou abaixo das tabelas no caminho.
@@ -121,14 +126,71 @@ function edgePath(a, b, obstacles) {
   const cost = (y) => Math.abs(a.y - y) + Math.abs(b.y - y)
   const y = cost(up) <= cost(down) ? up : down
 
-  return roundedPath([
-    [a.x, a.y],
-    [ax, a.y],
-    [ax, y],
-    [bx, y],
-    [bx, b.y],
-    [b.x, b.y],
-  ])
+  return {
+    d: roundedPath([
+      [a.x, a.y],
+      [ax, a.y],
+      [ax, y],
+      [bx, y],
+      [bx, b.y],
+      [b.x, b.y],
+    ]),
+    mid: { x: (ax + bx) / 2, y },
+  }
+}
+
+// Rótulo curto das ações da FK ("del cascade · upd set null") e o texto completo
+// do tooltip. Sem ação (NO ACTION implícito): null.
+function actionLabel(r) {
+  const parts = [
+    r.onDelete && ['del', 'ON DELETE', r.onDelete],
+    r.onUpdate && ['upd', 'ON UPDATE', r.onUpdate],
+  ].filter(Boolean)
+  if (!parts.length) return null
+  return {
+    short: parts.map(([s, , a]) => `${s} ${a.toLowerCase()}`).join(' · '),
+    full: parts.map(([, l, a]) => `${l} ${a}`).join('\n'),
+  }
+}
+
+const ACTION_CHAR = 6.1 // largura aproximada de um caractere em 10px monospace
+const ACTION_H = 16
+
+// Pílula com as ações da FK no meio da linha; o hover mostra o texto completo.
+function ActionPill({ at, label, cascade, onShow, onHide }) {
+  const w = Math.round(label.short.length * ACTION_CHAR + 12)
+  return (
+    <g
+      className={`edge-action${cascade ? ' cascade' : ''}`}
+      transform={`translate(${at.x - w / 2} ${at.y - ACTION_H / 2})`}
+      onPointerEnter={(e) => onShow(e, label.full)}
+      onPointerLeave={onHide}
+    >
+      <rect width={w} height={ACTION_H} rx={ACTION_H / 2} />
+      <text x={w / 2} y={ACTION_H / 2 + 3.5} textAnchor="middle">
+        {label.short}
+      </text>
+    </g>
+  )
+}
+
+// Seta do botão de recolher: para baixo (aberta) ou para a direita (recolhida).
+function CollapseToggle({ x, y, collapsed, onToggle }) {
+  return (
+    <g
+      className="collapse-toggle"
+      transform={`translate(${x} ${y})`}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        e.stopPropagation()
+        onToggle()
+      }}
+    >
+      <title>{collapsed ? 'Mostrar todas as colunas' : 'Mostrar só as chaves'}</title>
+      <rect width={TOGGLE_W} height={TOGGLE_W} rx={4} />
+      <path d={collapsed ? 'M7 5l4 4-4 4' : 'M5 7l4 4 4-4'} />
+    </g>
+  )
 }
 
 
@@ -139,7 +201,20 @@ function edgePath(a, b, obstacles) {
 // `framed`: desenha a moldura com o nome (só faz sentido com mais de um banco na tela).
 // `focused`: tabela destacada pelo cursor do editor (chave) ou null.
 // `found`: tabela atual da busca (chave) ou null.
-export default function Bank({ view, framed, selected, focused, found, onPointerDown, onShowTip, onHideTip }) {
+// `onToggle(chave)`: recolhe/expande a tabela.
+// `exporting`: desenho para SVG/PNG, sem o botão de recolher.
+export default function Bank({
+  view,
+  framed,
+  selected,
+  focused,
+  found,
+  exporting,
+  onPointerDown,
+  onToggle,
+  onShowTip,
+  onHideTip,
+}) {
   const { bank, schemas, layout, groups, box, offset } = view
   const schema = bank.schema
   const [hover, setHover] = useState(null)
@@ -182,14 +257,18 @@ export default function Bank({ view, framed, selected, focused, found, onPointer
       hoverEdge === i || (hover && (hover === key(r.from.table) || hover === key(r.to.table)))
     const fromCol = from.table.columns[fi]
     const singlePk = fromCol.pk && from.table.columns.filter((c) => c.pk).length === 1
+    const { d, mid } = edgePath(
+      a,
+      b,
+      rects.filter((o) => o.k !== key(r.from.table) && o.k !== key(r.to.table)),
+    )
     return [
       {
         id: i,
-        d: edgePath(
-          a,
-          b,
-          rects.filter((o) => o.k !== key(r.from.table) && o.k !== key(r.to.table)),
-        ),
+        d,
+        mid,
+        action: actionLabel(r),
+        cascade: r.onDelete === 'CASCADE',
         a,
         b,
         active,
@@ -257,7 +336,22 @@ export default function Bank({ view, framed, selected, focused, found, onPointer
         </g>
       ))}
 
-      {[...layout.entries()].map(([k, { table, x, y, width, height }]) => (
+      {/* Rótulos depois de todas as linhas, para nenhuma linha passar por cima. */}
+      {ordered.map(
+        ({ id, mid, action, cascade, active }) =>
+          action && (
+            <g
+              key={id}
+              className={`edge${active ? ' active' : ''}`}
+              onPointerEnter={() => setHoverEdge(id)}
+              onPointerLeave={() => setHoverEdge(null)}
+            >
+              <ActionPill at={mid} label={action} cascade={cascade} onShow={onShowTip} onHide={onHideTip} />
+            </g>
+          ),
+      )}
+
+      {[...layout.entries()].map(([k, { table, x, y, width, height, hidden, collapsed }]) => (
         <g
           key={k}
           className={`table${table.view ? ' view' : ''}${hover === k || linkedTables.has(k) ? ' active' : ''}${focused === k ? ' focused' : ''}${found === k ? ' found' : ''}`}
@@ -279,13 +373,21 @@ export default function Bank({ view, framed, selected, focused, found, onPointer
             <g
               className="schema-chip"
               style={{ '--chip': schemaColor(schemas, schemaOf(table)) }}
-              transform={`translate(${width - 10 - schemaChipWidth(schemaOf(table))} ${(HEADER - SCHEMA_CHIP_H) / 2})`}
+              transform={`translate(${width - 10 - (exporting ? 0 : TOGGLE_W + 4) - schemaChipWidth(schemaOf(table))} ${(HEADER - SCHEMA_CHIP_H) / 2})`}
             >
               <rect width={schemaChipWidth(schemaOf(table))} height={SCHEMA_CHIP_H} rx={SCHEMA_CHIP_H / 2} />
               <text x={schemaChipWidth(schemaOf(table)) / 2} y={SCHEMA_CHIP_H / 2 + 4} textAnchor="middle">
                 {schemaOf(table)}
               </text>
             </g>
+          )}
+          {!exporting && (
+            <CollapseToggle
+              x={width - 8 - TOGGLE_W}
+              y={(HEADER - TOGGLE_W) / 2}
+              collapsed={collapsed}
+              onToggle={() => onToggle(k)}
+            />
           )}
           {table.comment && (
             <NoteIcon
@@ -358,6 +460,24 @@ export default function Bank({ view, framed, selected, focused, found, onPointer
               )}
             </g>
           ))}
+          {hidden > 0 && (
+            <g
+              className="more-cols"
+              transform={`translate(0 ${HEADER + table.columns.length * ROW})`}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return
+                e.stopPropagation()
+                onToggle(k)
+              }}
+            >
+              <title>Mostrar todas as colunas</title>
+              {table.columns.length > 0 && <line className="row-sep" x1={0} x2={width} y1={0} y2={0} />}
+              <rect width={width} height={ROW} />
+              <text x={32} y={ROW / 2 + 4}>
+                +{hidden} {hidden === 1 ? 'coluna' : 'colunas'}
+              </text>
+            </g>
+          )}
         </g>
       ))}
     </g>

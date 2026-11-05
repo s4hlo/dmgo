@@ -46,11 +46,25 @@ export const DEFAULT_MAX = 18
 export const defaultLabel = (value) =>
   value == null ? '' : ` = ${value.length > DEFAULT_MAX ? value.slice(0, DEFAULT_MAX) + '…' : value}`
 
+// Botão de recolher/expandir no canto direito do título.
+export const TOGGLE_W = 18
+
+// Tabela recolhida: só as colunas que importam para as ligações (PK, FK e as
+// referenciadas por alguma FK). `hidden` conta as que ficaram de fora.
+export function collapseTable(table, refs) {
+  const k = key(table.name)
+  const referenced = new Set(refs.filter((r) => key(r.to.table) === k).map((r) => r.to.column))
+  const columns = table.columns.filter((c) => c.pk || c.fk || referenced.has(c.name))
+  return { ...table, columns, hidden: table.columns.length - columns.length }
+}
+
 export function tableSize(table) {
   const chips = chipsWidth(table)
+  const rows = table.columns.length + (table.hidden ? 1 : 0) // +1: linha "+N colunas"
   const longest = Math.max(
     baseName(table).length +
       2 +
+      TOGGLE_W / CHAR +
       (table.comment ? (NOTE_W + NOTE_GAP) / CHAR : 0) +
       (schemaOf(table) !== null ? (schemaChipWidth(schemaOf(table)) + 12) / CHAR : 0) -
       chips / CHAR, // o título não usa a coluna dos chips
@@ -67,7 +81,7 @@ export function tableSize(table) {
   return {
     // +chips: coluna fixa à direita para os marcadores NN/IX.
     width: Math.max(180, Math.round(longest * CHAR + 44 + chips)),
-    height: HEADER + Math.max(1, table.columns.length) * ROW + 4,
+    height: HEADER + Math.max(1, rows) * ROW + 4,
   }
 }
 
@@ -241,14 +255,19 @@ const EMPTY_BANK = { width: 260, height: 90 }
 
 // Layout completo de um banco, em coordenadas relativas à origem dele:
 // posição de cada tabela, caixas dos grupos de schema e a moldura do banco.
-export function bankLayout(schema, groupList, positions) {
+// `collapsed`: chaves das tabelas recolhidas (só PK/FK aparecem).
+export function bankLayout(schema, groupList, positions, collapsed = []) {
   const grouped = new Set(groupList)
+  const shut = new Set(collapsed)
   const schemas = [...new Set(schema.tables.map(schemaOf).filter((s) => s !== null))]
-  const auto = autoLayout(schema.tables, schema.refs, grouped)
+  const tables = schema.tables.map((t) =>
+    shut.has(key(t.name)) ? collapseTable(t, schema.refs) : { ...t, hidden: 0 },
+  )
+  const auto = autoLayout(tables, schema.refs, grouped)
   const layout = new Map()
-  for (const t of schema.tables) {
+  for (const t of tables) {
     const k = key(t.name)
-    layout.set(k, { table: t, ...(positions[k] ?? auto[k]), ...tableSize(t) })
+    layout.set(k, { table: t, hidden: t.hidden, collapsed: shut.has(k), ...(positions[k] ?? auto[k]), ...tableSize(t) })
   }
   const groups = groupBoxes(layout, grouped)
 

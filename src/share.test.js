@@ -8,6 +8,7 @@ const bank = {
   visible: true,
   positions: { 'açúcar': { x: 10, y: 20 } },
   groups: ['auth'],
+  collapsed: ['açúcar'],
   offset: { x: 5, y: 6 },
 }
 
@@ -15,7 +16,7 @@ test('ida e volta preserva os campos e descarta id/offset', async () => {
   const encoded = await encodeBanks([bank])
   expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/)
   expect(await decodeBanks(encoded)).toEqual([
-    { name: bank.name, sql: bank.sql, visible: true, positions: bank.positions, groups: ['auth'] },
+    { name: bank.name, sql: bank.sql, visible: true, positions: bank.positions, groups: ['auth'], collapsed: ['açúcar'] },
   ])
 })
 
@@ -33,4 +34,9 @@ test('versão desconhecida rejeita', async () => {
 test('posições inválidas vindas do link são descartadas', async () => {
   const encoded = await encodeBanks([{ ...bank, positions: { a: { x: 1, y: 2 }, b: { x: 'x', y: 2 }, c: null } }])
   expect((await decodeBanks(encoded))[0].positions).toEqual({ a: { x: 1, y: 2 } })
+})
+
+test('link antigo sem "collapsed" abre com tudo expandido', async () => {
+  const { collapsed: _, ...old } = bank
+  expect((await decodeBanks(await encodeBanks([old])))[0].collapsed).toEqual([])
 })

@@ -2,7 +2,9 @@
 export const SAMPLE = `-- Exemplo do dmgo: um pouco de tudo que o diagrama entende.
 -- Edite à vontade; o diagrama atualiza enquanto você digita.
 -- Dicas: clique numa tabela para ir ao SQL dela, Ctrl+Z desfaz,
--- e "Agrupar" (no topo) junta as tabelas de cada schema numa caixa.
+-- "Agrupar" (no topo) junta as tabelas de cada schema numa caixa e a
+-- setinha no título de uma tabela (ou duplo clique nela, ou "Só chaves")
+-- esconde o que não é PK/FK.
 
 CREATE SCHEMA auth;
 CREATE SCHEMA loja;
@@ -20,7 +22,7 @@ CREATE TABLE auth.usuarios (
 
 -- 1:1  a FK é a própria PK, então cada usuário tem no máximo um perfil.
 CREATE TABLE auth.perfis (
-  usuario_id INT PRIMARY KEY REFERENCES auth.usuarios(id),
+  usuario_id INT PRIMARY KEY REFERENCES auth.usuarios(id) ON DELETE CASCADE,
   bio TEXT,
   avatar_url TEXT
 );
@@ -29,7 +31,7 @@ CREATE TABLE auth.perfis (
 CREATE TABLE loja.categorias (
   id SERIAL PRIMARY KEY,
   nome VARCHAR(80) NOT NULL,
-  pai_id INT REFERENCES loja.categorias(id) -- NULL = categoria raiz (bolinha = opcional)
+  pai_id INT REFERENCES loja.categorias(id) ON DELETE SET NULL -- NULL = categoria raiz (bolinha = opcional)
 );
 
 CREATE TABLE loja.produtos (
@@ -56,7 +58,8 @@ CREATE TABLE loja.itens_pedido (
   quantidade INT NOT NULL DEFAULT 1,
   preco_unitario NUMERIC(10, 2) NOT NULL,
   PRIMARY KEY (pedido_id, produto_id),
-  FOREIGN KEY (pedido_id) REFERENCES loja.pedidos(id)
+  -- ON DELETE / ON UPDATE aparecem no meio da linha; CASCADE fica em vermelho.
+  FOREIGN KEY (pedido_id) REFERENCES loja.pedidos(id) ON DELETE CASCADE
 );
 
 -- FK adicionada depois, no estilo do pg_dump.

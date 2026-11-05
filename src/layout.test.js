@@ -48,3 +48,31 @@ test('clampSideWidth respeita o mínimo do editor e deixa espaço pro canvas', a
   // janela estreita demais: o mínimo do editor ganha
   expect(clampSideWidth(400, 500)).toBe(SIDE_MIN)
 })
+
+test('tabela recolhida mostra só PK, FK e colunas referenciadas', async () => {
+  const { bankLayout, ROW } = await import('./layout.js')
+  const c = (name, extra = {}) => ({ name, type: 'INT', default: null, indexed: false, ...extra })
+  const schema = {
+    tables: [
+      { name: 'a', columns: [c('id', { pk: true }), c('codigo', { unique: true }), c('nome')] },
+      { name: 'b', columns: [c('id', { pk: true }), c('a_cod', { fk: true }), c('obs'), c('extra')] },
+    ],
+    refs: [{ from: { table: 'b', column: 'a_cod' }, to: { table: 'a', column: 'codigo' } }],
+  }
+  const open = bankLayout(schema, [], {})
+  const shut = bankLayout(schema, [], {}, ['a', 'b'])
+  expect(shut.layout.get('a').table.columns.map((x) => x.name)).toEqual(['id', 'codigo'])
+  expect(shut.layout.get('b').table.columns.map((x) => x.name)).toEqual(['id', 'a_cod'])
+  expect(shut.layout.get('b').hidden).toBe(2)
+  expect(open.layout.get('b').hidden).toBe(0)
+  // 4 colunas abertas → 2 colunas + a linha "+2 colunas"
+  expect(open.layout.get('b').height - shut.layout.get('b').height).toBe(ROW)
+})
+
+test('tabela recolhida sem colunas escondidas fica igual', async () => {
+  const { bankLayout } = await import('./layout.js')
+  const schema = { tables: [{ name: 'a', columns: [{ name: 'id', type: 'INT', pk: true, default: null }] }], refs: [] }
+  const shut = bankLayout(schema, [], {}, ['a'])
+  expect(shut.layout.get('a').hidden).toBe(0)
+  expect(shut.layout.get('a').height).toBe(bankLayout(schema, [], {}).layout.get('a').height)
+})

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import Bank from './Bank.jsx'
 import Minimap from './Minimap.jsx'
 import { BANK_GAP, bankLayout, worldBox } from './layout.js'
@@ -30,9 +31,21 @@ const zoomAt = (factor, px, py) => (v) => {
 //   onPlace({ bankId: { x, y } })         origem escolhida para bancos ainda sem posição
 //   onSelect(bankId)                      clique em qualquer parte de um banco
 //   onOpenTable(bankId, tabela)           clique (sem arrastar) numa tabela
+//   onToggleCollapse(bankId, tabela)      recolhe/expande a tabela (só chaves)
 // `focus`: { bankId, table } destacada pelo cursor do editor, ou null.
 // `fitKey`: mudar o valor enquadra todos os bancos de novo.
-export default function Diagram({ banks, activeId, focus, fitKey = 0, onMove, onMoveBank, onPlace, onSelect, onOpenTable }) {
+export default function Diagram({
+  banks,
+  activeId,
+  focus,
+  fitKey = 0,
+  onMove,
+  onMoveBank,
+  onPlace,
+  onSelect,
+  onOpenTable,
+  onToggleCollapse,
+}) {
   const svgRef = useRef(null)
   const wrapRef = useRef(null)
   const drag = useRef(null)
@@ -43,6 +56,8 @@ export default function Diagram({ banks, activeId, focus, fitKey = 0, onMove, on
   const [hit, setHit] = useState(0)
   const [searchOpen, setSearchOpen] = useState(false)
   const [size, setSize] = useState({ width: 0, height: 0 })
+  // Durante a exportação (um render só): tabelas todas abertas e sem o botão de recolher.
+  const [exporting, setExporting] = useState(false)
 
   // Tamanho do canvas, para o minimapa.
   useEffect(() => {
@@ -60,7 +75,7 @@ export default function Diagram({ banks, activeId, focus, fitKey = 0, onMove, on
   const views = useMemo(() => {
     const out = banks.map((bank) => ({
       bank,
-      ...bankLayout(bank.schema, bank.groups, bank.positions),
+      ...bankLayout(bank.schema, bank.groups, bank.positions, exporting ? [] : bank.collapsed),
     }))
     let right = Math.max(
       -Infinity,
@@ -76,7 +91,7 @@ export default function Diagram({ banks, activeId, focus, fitKey = 0, onMove, on
       }
     }
     return out
-  }, [banks])
+  }, [banks, exporting])
 
   useEffect(() => {
     const pending = views.filter((v) => !v.bank.offset)
@@ -154,13 +169,25 @@ export default function Diagram({ banks, activeId, focus, fitKey = 0, onMove, on
   }
 
   const CLICK_SLOP = 4 // até aqui de movimento ainda conta como clique
+  const DOUBLE_MS = 350 // dois cliques na mesma tabela dentro disso = duplo clique
+
+  // O canvas captura o ponteiro no pointerdown, então o dblclick nativo não
+  // chega na tabela: o duplo clique é detectado aqui, pelo tempo entre cliques.
+  const lastClick = useRef(null)
 
   const onPointerUp = (e) => {
     const d = drag.current
     drag.current = null
-    if (d?.table && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < CLICK_SLOP) {
-      onOpenTable?.(d.bankId, d.table)
+    if (!d?.table || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) >= CLICK_SLOP) return
+    const prev = lastClick.current
+    const now = e.timeStamp
+    if (prev && prev.bankId === d.bankId && prev.table === d.table && now - prev.at < DOUBLE_MS) {
+      lastClick.current = null
+      onToggleCollapse(d.bankId, d.table)
+      return
     }
+    lastClick.current = { bankId: d.bankId, table: d.table, at: now }
+    onOpenTable?.(d.bankId, d.table)
   }
 
   // Tooltip posicionado logo abaixo do balão, em coordenadas do container.
@@ -207,10 +234,24 @@ export default function Diagram({ banks, activeId, focus, fitKey = 0, onMove, on
 
   const hasTables = views.some((v) => v.bank.schema.tables.length > 0)
 
+  // Layout do último render, para a exportação ler logo depois do flushSync.
+  const viewsRef = useRef(views)
+  useLayoutEffect(() => {
+    viewsRef.current = views
+  }, [views])
+
+  // Abre todas as tabelas e esconde o botão de recolher, copia o SVG e volta
+  // ao normal; tudo síncrono, antes de o navegador pintar, então nada pisca.
   const exportAs = (format) => {
-    const box = worldBox(views)
-    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
-    const svg = exportSvg(contentRef.current, box, bg)
+    let box, svg
+    flushSync(() => setExporting(true))
+    try {
+      box = worldBox(viewsRef.current)
+      const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+      svg = exportSvg(contentRef.current, box, bg)
+    } finally {
+      flushSync(() => setExporting(false))
+    }
     if (format === 'svg') return downloadSvg(svg, `${exportName()}.svg`)
     const size = svg.match(/width="(\d+)" height="(\d+)"/)
     return downloadPng(svg, Number(size[1]), Number(size[2]), `${exportName()}.png`)
@@ -256,7 +297,12 @@ export default function Diagram({ banks, activeId, focus, fitKey = 0, onMove, on
               selected={v.bank.id === activeId}
               focused={focus?.bankId === v.bank.id ? focus.table : null}
               found={current?.bankId === v.bank.id ? current.table : null}
+              exporting={exporting}
               onPointerDown={(e, target) => onPointerDown(e, v, target)}
+              onToggle={(k) => {
+                onSelect(v.bank.id)
+                onToggleCollapse(v.bank.id, k)
+              }}
               onShowTip={showTip}
               onHideTip={hideTip}
             />

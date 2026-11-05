@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { CHAR, DEFAULT_MAX, MODES, NN_CHIP, layoutGrid, layoutTables, tableSize } from './layout.js'
+import { CHAR, DEFAULT_MAX, MAX_COLUMN_H, MODES, NN_CHIP, layoutGrid, layoutRelations, layoutTables, tableSize } from './layout.js'
 
 const tbl = (name, rows = 1) => ({
   name,
@@ -106,4 +106,53 @@ test('grade A–Z ordena por schema (sem schema primeiro) e depois por nome', ()
 test('layoutTables aceita os 4 modos e devolve todas as chaves', () => {
   const ts = [tbl('a'), tbl('b')]
   for (const m of MODES) expect(Object.keys(layoutTables(ts, [ref('b', 'a')], m)).sort()).toEqual(['a', 'b'])
+})
+
+test('relações: referenciada à esquerda de quem referencia', () => {
+  const pos = layoutRelations([tbl('pedido'), tbl('cliente')], [ref('pedido', 'cliente')])
+  expect(pos.cliente.x).toBeLessThan(pos.pedido.x)
+})
+
+test('relações: isoladas vão para uma grade abaixo do bloco ligado', () => {
+  const ts = [tbl('a', 3), tbl('b', 3), tbl('solta1'), tbl('solta2'), tbl('auto')]
+  const pos = layoutRelations(ts, [ref('b', 'a'), ref('auto', 'auto')])
+  const bottom = Math.max(pos.a.y + tableSize(ts[0]).height, pos.b.y + tableSize(ts[1]).height)
+  for (const k of ['solta1', 'solta2', 'auto']) expect(pos[k].y).toBeGreaterThan(bottom)
+})
+
+test('relações: camada com 30 tabelas quebra em sub-colunas até MAX_COLUMN_H', () => {
+  const filhas = Array.from({ length: 30 }, (_, i) => tbl(`f${i}`, 4))
+  const ts = [tbl('pai'), ...filhas]
+  const pos = layoutRelations(ts, filhas.map((t) => ref(t.name, 'pai')))
+  const xs = new Set(filhas.map((t) => pos[t.name].x))
+  expect(xs.size).toBeGreaterThan(1)
+  for (const t of filhas) expect(pos[t.name].y + tableSize(t).height).toBeLessThanOrEqual(MAX_COLUMN_H)
+  expect(overlaps(boxes(ts, pos))).toBe(false)
+})
+
+test('relações: tabela sozinha mais alta que MAX_COLUMN_H não cria coluna vazia', () => {
+  const alta = tbl('alta', 80)
+  const pos = layoutRelations([tbl('pai'), alta], [ref('alta', 'pai')])
+  expect(pos.alta.y).toBe(0)
+})
+
+test('relações: desfaz o cruzamento A→X, B→Y', () => {
+  // X e Y vêm na ordem inversa de A e B no SQL.
+  const ts = [tbl('y'), tbl('x'), tbl('a'), tbl('b')]
+  const pos = layoutRelations(ts, [ref('a', 'x'), ref('b', 'y')])
+  expect(Math.sign(pos.a.y - pos.b.y)).toBe(Math.sign(pos.x.y - pos.y.y))
+})
+
+test('relações: ciclo e autorreferência terminam sem sobreposição', () => {
+  const ts = [tbl('a', 2), tbl('b', 2), tbl('c', 2), tbl('d', 2)]
+  const pos = layoutRelations(ts, [ref('a', 'b'), ref('b', 'a'), ref('c', 'c'), ref('d', 'a')])
+  expect(Object.keys(pos).sort()).toEqual(['a', 'b', 'c', 'd'])
+  expect(overlaps(boxes(ts, pos))).toBe(false)
+})
+
+test('relações: FKs para fora do conjunto e com outra caixa são tratadas', () => {
+  const ts = [tbl('Users'), tbl('posts')]
+  const pos = layoutRelations(ts, [ref('posts', 'USERS'), ref('posts', 'nao_existe')])
+  expect(pos.users.x).toBeLessThan(pos.posts.x)
+  expect(Object.keys(pos).sort()).toEqual(['posts', 'users'])
 })

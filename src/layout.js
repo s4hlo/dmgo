@@ -85,14 +85,23 @@ export function tableSize(table) {
   }
 }
 
+// Altura máxima de uma coluna de camada: passou disso, a camada continua numa
+// sub-coluna ao lado em vez de virar uma torre.
+export const MAX_COLUMN_H = 1400
+
 // Layout em camadas de nós genéricos ({ id, width, height }) ligados por
 // `links` ([de, para]). Quem é referenciado fica à esquerda e quem referencia
-// vai para a direita. Dentro de cada camada, a ordem segue a altura média dos
-// "pais", o que reduz cruzamentos. Retorna { id: { x, y } } a partir de (0, 0).
-function layered(nodes, links) {
+// vai para a direita. A ordem dentro de cada camada segue o baricentro dos
+// vizinhos (algumas passadas de ida e volta), o que reduz cruzamentos.
+// `gapX`: distância entre camadas. Retorna { id: { x, y, height } } a partir de (0, 0).
+function layered(nodes, links, gapX = GAP_X) {
   const parents = new Map(nodes.map((n) => [n.id, new Set()]))
+  const children = new Map(nodes.map((n) => [n.id, new Set()]))
   for (const [from, to] of links) {
-    if (from !== to && parents.has(to)) parents.get(from)?.add(to)
+    if (from !== to && parents.has(to) && parents.has(from)) {
+      parents.get(from).add(to)
+      children.get(to).add(from)
+    }
   }
 
   const depth = new Map()
@@ -113,37 +122,93 @@ function layered(nodes, links) {
   // nó que os usa, evitando linhas longas atravessando camadas.
   for (const [id, ps] of parents) {
     if (ps.size) continue
-    const childDepths = [...parents].filter(([, cps]) => cps.has(id)).map(([c]) => depth.get(c))
+    const childDepths = [...children.get(id)].map((c) => depth.get(c))
     if (childDepths.length) depth.set(id, Math.min(...childDepths) - 1)
   }
+  // Com ciclos, a regra acima pode dar camada negativa: desloca tudo para 0.
+  const minDepth = Math.min(0, ...depth.values())
 
   const layers = []
-  for (const n of nodes) (layers[depth.get(n.id)] ??= []).push(n)
+  for (const n of nodes) (layers[depth.get(n.id) - minDepth] ??= []).push(n)
+  const order = layers.filter(Boolean)
+
+  // Baricentro pelos índices dos vizinhos (pais ou filhos) já ordenados.
+  const index = new Map()
+  const reindex = (layer) => layer.forEach((n, i) => index.set(n.id, i))
+  const sortBy = (layer, neighbours) => {
+    const c = (n) => {
+      const is = [...neighbours.get(n.id)].filter((m) => index.has(m)).map((m) => index.get(m))
+      return is.length ? is.reduce((a, b) => a + b) / is.length : null
+    }
+    const keyed = layer.map((n, i) => ({ n, i, c: c(n) }))
+    // Sem vizinhos naquela direção: mantém a posição atual.
+    for (const k of keyed) if (k.c === null) k.c = k.i
+    return keyed.sort((a, b) => a.c - b.c || a.i - b.i).map((k) => k.n)
+  }
+  // Ordem inicial: só pelos pais, da esquerda para a direita.
+  index.clear()
+  for (let l = 0; l < order.length; l++) {
+    if (l > 0) order[l] = sortBy(order[l], parents)
+    reindex(order[l])
+  }
+  for (let pass = 0; pass < 4; pass++) {
+    if (pass % 2 === 0) {
+      for (let l = order.length - 2; l >= 0; l--) {
+        order[l] = sortBy(order[l], children)
+        reindex(order[l])
+      }
+    } else {
+      for (let l = 1; l < order.length; l++) {
+        order[l] = sortBy(order[l], parents)
+        reindex(order[l])
+      }
+    }
+  }
 
   const out = {}
   let x = 0
-  for (const layer of layers.filter(Boolean)) {
-    const center = (n) => {
-      const ys = [...parents.get(n.id)]
-        .map((p) => out[p])
-        .filter(Boolean)
-        .map((p) => p.y + p.height / 2)
-      // Sem pais já posicionados: vai para o fim da camada.
-      return ys.length ? ys.reduce((a, b) => a + b) / ys.length : Infinity
-    }
-    const ordered = layer
-      .map((n, i) => ({ n, i, c: center(n) }))
-      .sort((a, b) => a.c - b.c || a.i - b.i)
-
+  for (const layer of order) {
+    let colX = x
+    let colW = 0
     let y = 0
-    let width = 0
-    for (const { n } of ordered) {
-      out[n.id] = { x, y, height: n.height }
+    for (const n of layer) {
+      // Coluna cheia: começa uma sub-coluna ao lado (nunca deixa uma vazia).
+      if (y > 0 && y + n.height > MAX_COLUMN_H) {
+        colX += colW + gapX / 2
+        colW = 0
+        y = 0
+      }
+      out[n.id] = { x: colX, y, height: n.height }
       y += n.height + GAP_Y
-      width = Math.max(width, n.width)
+      colW = Math.max(colW, n.width)
     }
-    x += width + GAP_X
+    x = colX + colW + gapX
   }
+  return out
+}
+
+// Tabelas ligadas em camadas (layered) e as isoladas, sem FK com outra tabela
+// do conjunto, numa grade logo abaixo. Retorna { key: { x, y } } a partir de (0, 0).
+export function layoutRelations(tables, refs) {
+  const ids = new Set(tables.map((t) => key(t.name)))
+  const links = refs
+    .map((r) => [key(r.from.table), key(r.to.table)])
+    .filter(([a, b]) => a !== b && ids.has(a) && ids.has(b))
+  const linked = new Set(links.flat())
+  const connected = tables.filter((t) => linked.has(key(t.name)))
+  const isolated = tables.filter((t) => !linked.has(key(t.name)))
+
+  const out = {}
+  let bottom = 0
+  if (connected.length) {
+    const pos = layered(connected.map((t) => ({ id: key(t.name), ...tableSize(t) })), links)
+    for (const [k, p] of Object.entries(pos)) {
+      out[k] = { x: p.x, y: p.y }
+      bottom = Math.max(bottom, p.y + p.height)
+    }
+  }
+  const top = connected.length ? bottom + GAP_Y * 2 : 0
+  for (const [k, p] of Object.entries(layoutGrid(isolated, 'sql'))) out[k] = { x: p.x, y: top + p.y }
   return out
 }
 
@@ -194,6 +259,7 @@ export function layoutTables(tables, refs, mode) {
   const inside = refs.filter((r) => ids.has(key(r.from.table)) && ids.has(key(r.to.table)))
   if (mode === 'grid-sql') return layoutGrid(tables, 'sql')
   if (mode === 'grid-az') return layoutGrid(tables, 'az')
+  if (mode === 'relations') return layoutRelations(tables, inside)
   const pos = layered(
     tables.map((t) => ({ id: key(t.name), ...tableSize(t) })),
     inside.map((r) => [key(r.from.table), key(r.to.table)]),

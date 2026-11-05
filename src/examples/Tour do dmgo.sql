@@ -1,5 +1,4 @@
-// SQL do botão "Exemplo": um pouco de tudo que o dmgo entende.
-export const SAMPLE = `-- Exemplo do dmgo: um pouco de tudo que o diagrama entende.
+-- Exemplo do dmgo: um pouco de tudo que o diagrama entende.
 -- Edite à vontade; o diagrama atualiza enquanto você digita.
 -- Dicas: clique numa tabela para ir ao SQL dela, Ctrl+Z desfaz,
 -- "Agrupar" (no topo) junta as tabelas de cada schema numa caixa e a
@@ -87,4 +86,3 @@ GROUP BY p.id, u.nome, p.status;
 
 -- Tire o "-- " da linha abaixo para ver um aviso (a tabela loja.cupons não existe):
 -- ALTER TABLE loja.pedidos ADD COLUMN cupom_id INT REFERENCES loja.cupons(id);
-`

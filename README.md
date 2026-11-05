@@ -44,8 +44,12 @@ clicar no aviso seleciona o trecho.
 
 - **Abas**: `+` cria um banco, o olho mostra/esconde no canvas, duplo clique
   renomeia, `×` fecha.
-- **Exemplo**: abre numa aba nova um SQL que mostra tudo que o dmgo entende
-  (schemas, ENUM, view, índices, 1:1, N:M, autorreferência, comentários...).
+- **Exemplos**: abre numa aba nova um dos `.sql` de `src/examples/`. O
+  "Tour do dmgo" (também o SQL de quem abre o app pela primeira vez) mostra
+  tudo que o dmgo entende (schemas, ENUM, view, índices, 1:1, N:M,
+  autorreferência, comentários...). Para adicionar um exemplo, solte o arquivo
+  na pasta: o nome do arquivo vira o nome no menu e na aba, e `bun test`
+  confere que ele é lido sem avisos.
 - **Canvas**: arraste o fundo para mover, a roda do mouse para zoom, arraste
   tabelas, grupos de schema ou a moldura do banco.
 - **Organizar** (botão direito): na caixa de um schema agrupado organiza só

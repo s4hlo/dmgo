@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Exemplo local, fora do repositório
+src/examples/Modelo TEx.sql

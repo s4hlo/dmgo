@@ -5,7 +5,8 @@ import Tabs from './Tabs.jsx'
 import Warnings from './Warnings.jsx'
 import Splitter from './Splitter.jsx'
 import ShareMenu from './ShareMenu.jsx'
-import { SAMPLE } from './sample.js'
+import ExamplesMenu from './ExamplesMenu.jsx'
+import { EXAMPLES, TOUR_SQL } from './examples.js'
 import { nextName, withSql } from './banks.js'
 import { bankLayout, organize, pinnedArea, schemaColor, schemaOf } from './layout.js'
 import { parseSQL } from './parser.js'
@@ -55,7 +56,7 @@ function initialBanks() {
     {
       id: newId(),
       name: 'Banco 1',
-      sql: load('sql', SAMPLE),
+      sql: load('sql', TOUR_SQL),
       visible: true,
       positions: load('positions', {}),
       groups: load('groups', []),
@@ -221,10 +222,10 @@ export default function App() {
     setTimeout(() => setShareLabel(null), 2000)
   }
 
-  // "Exemplo" abre o SQL de exemplo numa aba nova e enquadra o canvas.
+  // "Exemplos" abre o SQL escolhido numa aba nova e enquadra o canvas.
   const [fitKey, setFitKey] = useState(0)
-  const loadSample = () => {
-    const bank = newBank(banks, nextName(banks, 'Exemplo'), SAMPLE)
+  const loadExample = (example) => {
+    const bank = newBank(banks, nextName(banks, example.name), example.sql)
     setBanks((bs) => [...bs, bank])
     setActiveId(bank.id)
     setFitKey((k) => k + 1)
@@ -356,9 +357,7 @@ export default function App() {
           onShare={share}
           onExport={(format) => exportRef.current?.exportAs(format)}
         />
-        <button type="button" onClick={loadSample} title="Abrir o SQL de exemplo numa aba nova">
-          Exemplo
-        </button>
+        <ExamplesMenu examples={EXAMPLES} onPick={loadExample} />
         <button
           type="button"
           title="Organiza o banco ativo no último modo usado nele (botão direito no canvas para escolher outro)"

@@ -1,9 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { parseSQL } from './parser.js'
-import { SAMPLE } from './sample.js'
+import { readdirSync, readFileSync } from 'node:fs'
+import { TOUR, exampleList } from './exampleList.js'
+
+const dir = new URL('./examples/', import.meta.url)
+const SAMPLE = readFileSync(new URL(`${TOUR}.sql`, dir), 'utf8')
 import { nextName } from './banks.js'
 
-describe('exemplo', () => {
+describe('tour', () => {
   const s = parseSQL(SAMPLE)
   const tables = s.tables.filter((t) => !t.view)
   const cols = tables.flatMap((t) => t.columns.map((c) => ({ ...c, table: t })))
@@ -63,4 +67,27 @@ describe('nextName', () => {
     expect(nextName([], 'Banco', true)).toBe('Banco 1')
     expect(nextName([{ name: 'Banco 1' }], 'Banco', true)).toBe('Banco 2')
   })
+})
+
+describe('exemplos em src/examples', () => {
+  test('nome vem do arquivo; tour primeiro, o resto em ordem alfabética', () => {
+    const list = exampleList({
+      './examples/b-2.sql': 'B',
+      [`./examples/${TOUR}.sql`]: 'T',
+      './examples/Alfa.SQL': 'A',
+    })
+    expect(list).toEqual([
+      { name: TOUR, sql: 'T' },
+      { name: 'Alfa', sql: 'A' },
+      { name: 'b-2', sql: 'B' },
+    ])
+  })
+
+  for (const file of readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.sql'))) {
+    test(`${file} é lido sem nenhum aviso e tem tabelas`, () => {
+      const s = parseSQL(readFileSync(new URL(file, dir), 'utf8'))
+      expect(s.warnings).toEqual([])
+      expect(s.tables.length).toBeGreaterThan(0)
+    })
+  }
 })

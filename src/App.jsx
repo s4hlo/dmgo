@@ -194,12 +194,15 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Agrupar/desagrupar muda o layout, então as tabelas do banco são reorganizadas.
+  // Agrupar reorganiza as tabelas do banco. Desagrupar só tira a caixa: a
+  // posição atual de todas as tabelas fica gravada, então nada se mexe.
   const toggleGroup = (s) =>
-    updateActive((b) => ({
-      groups: b.groups.includes(s) ? b.groups.filter((x) => x !== s) : [...b.groups, s],
-      positions: {},
-    }))
+    updateActive((b) => {
+      if (!b.groups.includes(s)) return { groups: [...b.groups, s], positions: {} }
+      const { layout } = bankLayout(parse(b.sql), b.groups, b.positions, b.collapsed ?? [], b.layoutMode)
+      const positions = Object.fromEntries([...layout].map(([k, l]) => [k, { x: l.x, y: l.y }]))
+      return { groups: b.groups.filter((x) => x !== s), positions }
+    })
 
   // Recolher uma tabela (só PK/FK) ou todas as do banco ativo de uma vez.
   const toggleCollapse = useCallback(

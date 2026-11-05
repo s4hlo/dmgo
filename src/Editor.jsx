@@ -47,9 +47,17 @@ function highlight(sql) {
 export default function Editor({ value, onChange, onKeyDown, onCaret, ref }) {
   const preRef = useRef(null)
   const areaRef = useRef(null)
+  const gutterRef = useRef(null)
   const tokens = useMemo(() => highlight(value), [value])
+  // Sem quebra automática (white-space: pre): uma linha do texto = uma na tela.
+  const lineCount = useMemo(() => value.split('\n').length, [value])
+  const numbers = useMemo(
+    () => Array.from({ length: lineCount }, (_, i) => i + 1).join('\n'),
+    [lineCount],
+  )
 
   const syncScroll = (e) => {
+    gutterRef.current.scrollTop = e.target.scrollTop
     preRef.current.scrollTop = e.target.scrollTop
     preRef.current.scrollLeft = e.target.scrollLeft
   }
@@ -69,7 +77,10 @@ export default function Editor({ value, onChange, onKeyDown, onCaret, ref }) {
   }))
 
   return (
-    <div className="editor">
+    <div className="editor" style={{ '--digits': String(lineCount).length }}>
+      <div ref={gutterRef} className="editor-gutter" aria-hidden="true">
+        {numbers}
+      </div>
       <pre ref={preRef} aria-hidden="true">
         {tokens}
         {/* Garante a última linha vazia com a mesma altura do textarea. */}

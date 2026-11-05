@@ -174,9 +174,30 @@ body.resizing {
 }
 
 .editor {
+  --gutter: calc(max(var(--digits), 2) * 1ch + 20px);
   position: relative;
   flex: 1;
   min-height: 0;
+}
+
+/* Números das linhas: rola junto com o textarea, só na vertical. */
+.editor-gutter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--gutter);
+  box-sizing: border-box;
+  /* Folga embaixo para alcançar o mesmo scrollTop do textarea com barra horizontal. */
+  padding: 16px 10px 48px 0;
+  border-right: 1px solid var(--border);
+  font: 13px/1.6 var(--mono);
+  color: var(--muted);
+  text-align: right;
+  white-space: pre;
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
 }
 
 .warnings {
@@ -379,7 +400,7 @@ body.resizing {
 .editor pre,
 .editor textarea {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 var(--gutter);
   margin: 0;
   padding: 16px;
   border: none;

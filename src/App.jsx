@@ -3,6 +3,7 @@ import Diagram from './Diagram.jsx'
 import Editor from './Editor.jsx'
 import Tabs from './Tabs.jsx'
 import Warnings from './Warnings.jsx'
+import Splitter from './Splitter.jsx'
 import { schemaColor, schemaOf } from './layout.js'
 import { parseSQL } from './parser.js'
 import { tableAt } from './navigate.js'
@@ -143,6 +144,10 @@ export default function App() {
   )
   const [activeId, setActiveId] = useState(() => load('activeId', null))
   const editorRef = useRef(null)
+  const sideRef = useRef(null)
+  // Largura do editor em px; null = padrão do CSS (38%).
+  const [sideWidth, setSideWidth] = useState(() => load('sideWidth', null))
+  useEffect(() => save('sideWidth', sideWidth), [sideWidth])
   // Cursor do editor ({ bankId, pos }) e trecho a selecionar quando a aba abrir.
   const [caret, setCaret] = useState(null)
   const pendingReveal = useRef(null)
@@ -341,7 +346,7 @@ export default function App() {
         </button>
       </header>
       <main>
-        <div className="side">
+        <div className="side" ref={sideRef} style={sideWidth ? { width: sideWidth } : undefined}>
           <Tabs
             banks={banks}
             activeId={active.id}
@@ -366,6 +371,7 @@ export default function App() {
             onReveal={(start, end) => editorRef.current?.reveal(start, end)}
           />
         </div>
+        <Splitter sideRef={sideRef} width={sideWidth} onChange={setSideWidth} onReset={() => setSideWidth(null)} />
         <Diagram
           banks={visible}
           activeId={active.id}

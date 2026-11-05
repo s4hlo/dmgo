@@ -88,12 +88,40 @@ main {
 .side {
   display: flex;
   flex-direction: column;
+  flex: none;
   width: 38%;
   min-width: 280px;
-  resize: horizontal;
+  max-width: calc(100% - 320px);
   overflow: hidden;
-  border-right: 1px solid var(--border);
   background: var(--panel);
+}
+
+/* Divisória arrastável entre editor e canvas: 1px visível, 9px de área de pegar. */
+.splitter {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: 1px;
+  margin: 0 -4px;
+  border-inline: 4px solid transparent;
+  background: var(--border);
+  background-clip: padding-box;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.splitter:hover,
+.splitter:focus-visible,
+body.resizing .splitter {
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--accent);
+  background-clip: border-box;
+  outline: none;
+}
+
+body.resizing {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .editor {

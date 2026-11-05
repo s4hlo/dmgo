@@ -39,3 +39,12 @@ test('fitBox encaixa e centraliza a caixa na área', async () => {
   // caixa 200x100 numa área 180x120 com margem 10: escala 0,8, sobra vertical centralizada
   expect(fitBox({ x: 100, y: 50, width: 200, height: 100 }, 180, 120, 10)).toEqual({ k: 0.8, x: -70, y: -20 })
 })
+
+test('clampSideWidth respeita o mínimo do editor e deixa espaço pro canvas', async () => {
+  const { clampSideWidth, SIDE_MIN, CANVAS_MIN } = await import('./layout.js')
+  expect(clampSideWidth(500, 1500)).toBe(500)
+  expect(clampSideWidth(100, 1500)).toBe(SIDE_MIN)
+  expect(clampSideWidth(1400, 1500)).toBe(1500 - CANVAS_MIN)
+  // janela estreita demais: o mínimo do editor ganha
+  expect(clampSideWidth(400, 500)).toBe(SIDE_MIN)
+})

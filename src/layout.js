@@ -293,3 +293,8 @@ export function fitBox(box, width, height, pad = 0) {
     y: pad + (height - pad * 2 - box.height * k) / 2 - box.y * k,
   }
 }
+
+// Largura do painel do editor ao arrastar a divisória.
+export const SIDE_MIN = 280
+export const CANVAS_MIN = 320
+export const clampSideWidth = (width, total) => Math.max(SIDE_MIN, Math.min(width, total - CANVAS_MIN))

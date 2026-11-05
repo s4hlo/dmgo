@@ -1,5 +1,15 @@
 import { expect, test } from 'bun:test'
-import { CHAR, DEFAULT_MAX, NN_CHIP, tableSize } from './layout.js'
+import { CHAR, DEFAULT_MAX, MODES, NN_CHIP, layoutGrid, layoutTables, tableSize } from './layout.js'
+
+const tbl = (name, rows = 1) => ({
+  name,
+  columns: Array.from({ length: rows }, (_, i) => ({ name: `c${i}`, type: 'INT', default: null, indexed: false })),
+})
+const ref = (from, to) => ({ from: { table: from, column: 'c0' }, to: { table: to, column: 'c0' } })
+// Retângulos de `pos` com o tamanho de cada tabela; usado para checar sobreposição.
+const boxes = (tables, pos) => tables.map((t) => ({ k: t.name.toLowerCase(), ...pos[t.name.toLowerCase()], ...tableSize(t) }))
+const overlaps = (bs) =>
+  bs.some((a, i) => bs.some((b, j) => i < j && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height))
 
 const column = (extra = {}) => ({
   name: 'uma_coluna_com_nome_bem_comprido',
@@ -75,4 +85,25 @@ test('tabela recolhida sem colunas escondidas fica igual', async () => {
   const shut = bankLayout(schema, [], {}, ['a'])
   expect(shut.layout.get('a').hidden).toBe(0)
   expect(shut.layout.get('a').height).toBe(bankLayout(schema, [], {}).layout.get('a').height)
+})
+
+test('grade: 5 tabelas → 3 colunas e 2 linhas, sem sobreposição', () => {
+  const ts = ['a', 'b', 'c', 'd', 'e'].map((n) => tbl(n))
+  const pos = layoutGrid(ts, 'sql')
+  expect(new Set(Object.values(pos).map((p) => p.x)).size).toBe(3)
+  expect(new Set(Object.values(pos).map((p) => p.y)).size).toBe(2)
+  expect(pos.a).toEqual({ x: 0, y: 0 })
+  expect(overlaps(boxes(ts, pos))).toBe(false)
+})
+
+test('grade A–Z ordena por schema (sem schema primeiro) e depois por nome', () => {
+  const ts = [tbl('z.b'), tbl('Beta'), tbl('z.a'), tbl('alfa')]
+  const order = (pos) => Object.entries(pos).sort(([, p], [, q]) => p.y - q.y || p.x - q.x).map(([k]) => k)
+  expect(order(layoutGrid(ts, 'az'))).toEqual(['alfa', 'beta', 'z.a', 'z.b'])
+  expect(order(layoutGrid(ts, 'sql'))).toEqual(['z.b', 'beta', 'z.a', 'alfa'])
+})
+
+test('layoutTables aceita os 4 modos e devolve todas as chaves', () => {
+  const ts = [tbl('a'), tbl('b')]
+  for (const m of MODES) expect(Object.keys(layoutTables(ts, [ref('b', 'a')], m)).sort()).toEqual(['a', 'b'])
 })

@@ -147,6 +147,60 @@ function layered(nodes, links) {
   return out
 }
 
+// Modos de organizar: por relações (camadas), por schema e em grade (ordem
+// do SQL ou A–Z).
+export const MODES = ['relations', 'schema', 'grid-sql', 'grid-az']
+
+// Grade de ~√n colunas, preenchida linha a linha. Cada coluna tem a largura
+// da maior tabela dela e cada linha a altura da maior tabela da linha.
+// `order`: 'sql' (ordem recebida) ou 'az' (schema, sem schema primeiro, e nome).
+export function layoutGrid(tables, order) {
+  const list = [...tables]
+  if (order === 'az') {
+    const sortKey = (t) => [(schemaOf(t) ?? '').toLowerCase(), baseName(t).toLowerCase()]
+    list.sort((a, b) => {
+      const [sa, na] = sortKey(a)
+      const [sb, nb] = sortKey(b)
+      return sa.localeCompare(sb) || na.localeCompare(nb)
+    })
+  }
+  const cols = Math.ceil(Math.sqrt(list.length))
+  const sizes = list.map(tableSize)
+  const colW = []
+  const rowH = []
+  sizes.forEach((s, i) => {
+    const c = i % cols
+    const r = Math.floor(i / cols)
+    colW[c] = Math.max(colW[c] ?? 0, s.width)
+    rowH[r] = Math.max(rowH[r] ?? 0, s.height)
+  })
+  const out = {}
+  list.forEach((t, i) => {
+    const c = i % cols
+    const r = Math.floor(i / cols)
+    let x = 0
+    for (let j = 0; j < c; j++) x += colW[j] + GAP_X / 2
+    let y = 0
+    for (let j = 0; j < r; j++) y += rowH[j] + GAP_Y
+    out[key(t.name)] = { x, y }
+  })
+  return out
+}
+
+// Posições de `tables` (a partir de 0,0) no modo pedido; só contam as FKs
+// entre tabelas do conjunto.
+export function layoutTables(tables, refs, mode) {
+  const ids = new Set(tables.map((t) => key(t.name)))
+  const inside = refs.filter((r) => ids.has(key(r.from.table)) && ids.has(key(r.to.table)))
+  if (mode === 'grid-sql') return layoutGrid(tables, 'sql')
+  if (mode === 'grid-az') return layoutGrid(tables, 'az')
+  const pos = layered(
+    tables.map((t) => ({ id: key(t.name), ...tableSize(t) })),
+    inside.map((r) => [key(r.from.table), key(r.to.table)]),
+  )
+  return Object.fromEntries(Object.entries(pos).map(([k, p]) => [k, { x: p.x, y: p.y }]))
+}
+
 // Posição automática de cada tabela. Schemas em `grouped` são organizados
 // internamente e depois tratados como um único bloco no layout geral.
 export function autoLayout(tables, refs, grouped) {

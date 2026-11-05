@@ -91,6 +91,9 @@ export default function App() {
   // Largura do editor em px; null = padrão do CSS (38%).
   const [sideWidth, setSideWidth] = useState(() => load('sideWidth', null))
   useEffect(() => save('sideWidth', sideWidth), [sideWidth])
+  // Painel do SQL (abas, editor e avisos) recolhido: o canvas ocupa a tela toda.
+  const [sideHidden, setSideHidden] = useState(() => load('sideHidden', false))
+  useEffect(() => save('sideHidden', sideHidden), [sideHidden])
   // Cursor do editor ({ bankId, pos }) e trecho a selecionar quando a aba abrir.
   const [caret, setCaret] = useState(null)
   const pendingReveal = useRef(null)
@@ -130,6 +133,7 @@ export default function App() {
     const t = bank && parse(bank.sql).tables.find((t) => t.name.toLowerCase() === tableKey)
     if (!t) return
     pendingReveal.current = { bankId, start: t.start, end: t.end }
+    setSideHidden(false)
     setActiveId(bankId)
     setCaret({ bankId, pos: t.start })
   }
@@ -269,6 +273,20 @@ export default function App() {
   return (
     <div className="app">
       <header>
+        <button
+          type="button"
+          className="side-toggle"
+          onClick={() => setSideHidden((h) => !h)}
+          aria-pressed={!sideHidden}
+          aria-label={sideHidden ? 'Mostrar o SQL' : 'Esconder o SQL'}
+          title={sideHidden ? 'Mostrar o SQL' : 'Esconder o SQL'}
+        >
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="2" />
+            <line x1="6" y1="2.5" x2="6" y2="13.5" />
+            {!sideHidden && <rect className="fill" x="1.5" y="2.5" width="4.5" height="11" rx="2" />}
+          </svg>
+        </button>
         <h1>dmgo</h1>
         <span className="stats">
           {active.name}: {plural(tableCount, 'tabela', 'tabelas')} ·{' '}
@@ -317,32 +335,36 @@ export default function App() {
         </button>
       </header>
       <main>
-        <div className="side" ref={sideRef} style={sideWidth ? { width: sideWidth } : undefined}>
-          <Tabs
-            banks={banks}
-            activeId={active.id}
-            onSelect={setActiveId}
-            onToggle={(id) => update(id, (b) => ({ visible: !b.visible }))}
-            onRename={(id, name) => update(id, () => ({ name }))}
-            onClose={closeBank}
-            onAdd={addBank}
-            warningCounts={warningCounts}
-          />
-          <Editor
-            key={active.id}
-            value={active.sql}
-            onChange={(e) => updateActive(() => ({ sql: e.target.value }), `sql:${active.id}`)}
-            onKeyDown={onKeyDown}
-            onCaret={(pos) => setCaret({ bankId: active.id, pos })}
-            ref={editorRef}
-          />
-          <Warnings
-            sql={active.sql}
-            warnings={schema.warnings}
-            onReveal={(start, end) => editorRef.current?.reveal(start, end)}
-          />
-        </div>
-        <Splitter sideRef={sideRef} width={sideWidth} onChange={setSideWidth} onReset={() => setSideWidth(null)} />
+        {!sideHidden && (
+          <div className="side" ref={sideRef} style={sideWidth ? { width: sideWidth } : undefined}>
+            <Tabs
+              banks={banks}
+              activeId={active.id}
+              onSelect={setActiveId}
+              onToggle={(id) => update(id, (b) => ({ visible: !b.visible }))}
+              onRename={(id, name) => update(id, () => ({ name }))}
+              onClose={closeBank}
+              onAdd={addBank}
+              warningCounts={warningCounts}
+            />
+            <Editor
+              key={active.id}
+              value={active.sql}
+              onChange={(e) => updateActive(() => ({ sql: e.target.value }), `sql:${active.id}`)}
+              onKeyDown={onKeyDown}
+              onCaret={(pos) => setCaret({ bankId: active.id, pos })}
+              ref={editorRef}
+            />
+            <Warnings
+              sql={active.sql}
+              warnings={schema.warnings}
+              onReveal={(start, end) => editorRef.current?.reveal(start, end)}
+            />
+          </div>
+        )}
+        {!sideHidden && (
+          <Splitter sideRef={sideRef} width={sideWidth} onChange={setSideWidth} onReset={() => setSideWidth(null)} />
+        )}
         <Diagram
           banks={visible}
           activeId={active.id}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Bank from './Bank.jsx'
 import Minimap from './Minimap.jsx'
 import { BANK_GAP, bankLayout, worldBox } from './layout.js'
@@ -9,6 +9,13 @@ const MIN_ZOOM = 0.2
 const MAX_ZOOM = 3
 const FIT_PAD = 40
 const clampZoom = (k) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, k))
+
+// Vista que enquadra `world` num canvas width×height, sem passar de 100%.
+function fitView(world, width, height) {
+  if (!world) return { x: 0, y: 0, k: 1 }
+  const k = clampZoom(Math.min(1, (width - FIT_PAD * 2) / world.width, (height - FIT_PAD * 2) / world.height))
+  return { k, x: (width - world.width * k) / 2 - world.x * k, y: (height - world.height * k) / 2 - world.y * k }
+}
 
 // Multiplica o zoom por `factor` mantendo fixo o ponto (px, py) da tela.
 const zoomAt = (factor, px, py) => (v) => {
@@ -95,13 +102,18 @@ export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, on
 
   // Enquadra as molduras de todos os bancos visíveis, sem passar de 100%.
   const fit = () => {
-    const world = worldBox(views)
-    if (!world) return setView({ x: 0, y: 0, k: 1 })
-    const [x1, y1, x2, y2] = [world.x, world.y, world.x + world.width, world.y + world.height]
     const { width, height } = svgRef.current.getBoundingClientRect()
-    const k = clampZoom(Math.min(1, (width - FIT_PAD * 2) / (x2 - x1), (height - FIT_PAD * 2) / (y2 - y1)))
-    setView({ k, x: (width - (x2 - x1) * k) / 2 - x1 * k, y: (height - (y2 - y1) * k) / 2 - y1 * k })
+    setView(fitView(worldBox(views), width, height))
   }
+
+  // Ao abrir a página, enquadra as tabelas uma vez (assim que existir alguma).
+  const fitted = useRef(false)
+  useLayoutEffect(() => {
+    if (fitted.current || !views.some((v) => v.layout.size > 0)) return
+    fitted.current = true
+    const { width, height } = svgRef.current.getBoundingClientRect()
+    setView(fitView(worldBox(views), width, height))
+  }, [views])
 
   // target: null = mover o canvas; { keys } = mover tabelas; { bank: true } = mover o banco.
   const onPointerDown = (e, v, target) => {

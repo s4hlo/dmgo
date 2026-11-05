@@ -179,6 +179,12 @@ export default function Diagram({
     setView(fitView(worldBox(views), width, height))
   }
 
+  // Enquadra só a moldura de um banco, sem passar de 100%.
+  const fitBank = (v) => {
+    const { width, height } = svgRef.current.getBoundingClientRect()
+    setView(fitView(worldBox([v]), width, height))
+  }
+
   // Enquadra ao abrir a página (assim que existir tabela) e a cada novo fitKey.
   const fitted = useRef(null)
   useLayoutEffect(() => {
@@ -517,6 +523,23 @@ export default function Diagram({
             </button>
           ))}
           {menuView && <div className="context-sep" role="separator" />}
+          {menuView && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                fitBank(menuView)
+                setMenu(null)
+              }}
+            >
+              {/* Cantos de enquadramento com um ponto no meio. */}
+              <svg className="context-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" />
+                <circle cx="8" cy="8" r="1.5" />
+              </svg>
+              Centralizar banco
+            </button>
+          )}
           {menuView && (
             <button
               type="button"

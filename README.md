@@ -63,6 +63,8 @@ clicar no aviso seleciona o trecho.
 
   O botão "Organizar" do topo repete o último modo usado no banco ativo, e as
   tabelas novas entram por esse modo.
+- **Centralizar banco** (botão direito no banco): enquadra só aquele banco na
+  tela, sem passar de 100% de zoom.
 - **Fixar banco** (botão direito, com mais de um banco na tela): a moldura não
   muda de tamanho nem de lugar. Editar o SQL do banco o desfixa.
 - **Só chaves**: a setinha no título de uma tabela (ou um duplo clique nela) esconde as colunas que não

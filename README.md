@@ -50,8 +50,10 @@ clicar no aviso seleciona o trecho.
   tabelas, grupos de schema ou a moldura do banco.
 - **Organizar** (botão direito): na caixa de um schema agrupado organiza só
   aquele schema; no banco, o banco inteiro; no fundo do canvas, todos os bancos
-  visíveis. As tabelas ficam no mesmo canto em que estavam, e Ctrl+Z desfaz
-  tudo de uma vez. Modos:
+  visíveis. As tabelas ficam no mesmo canto em que estavam, nunca em cima de
+  outra tabela (se não couberem ali, vão para o lugar livre mais próximo), e
+  Ctrl+Z desfaz tudo de uma vez. Os contornos de schema não contam e podem se
+  sobrepor. Num banco fixado, tudo fica dentro da moldura. Modos:
   - *Por relações*: quem é referenciado à esquerda, quem referencia à direita;
     tabelas sem FK vão para uma grade embaixo.
   - *Por schema*: cada schema vira um bloco, e os blocos se arrumam pelas FKs
@@ -60,6 +62,8 @@ clicar no aviso seleciona o trecho.
 
   O botão "Organizar" do topo repete o último modo usado no banco ativo, e as
   tabelas novas entram por esse modo.
+- **Fixar banco** (botão direito, com mais de um banco na tela): a moldura não
+  muda de tamanho nem de lugar. Editar o SQL do banco o desfixa.
 - **Só chaves**: a setinha no título de uma tabela (ou um duplo clique nela) esconde as colunas que não
   são PK, FK nem referenciadas por FK (fica uma linha "+N colunas" para abrir
   de novo). "Recolher tabelas", no botão direito do banco, faz isso em todas as tabelas dele.

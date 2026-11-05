@@ -213,3 +213,59 @@ test('bankLayout posiciona tabelas sem posição pelo modo', () => {
   const grid = bankLayout(sch, [], {}, [], 'grid-az').layout
   expect(grid.get('a').y).toBe(grid.get('b').y) // mesma linha da grade
 })
+
+// Retângulos atuais + novos de um banco depois de organize (tabelas fora de `pos` ficam onde estavam).
+const after = (layout, pos) =>
+  [...layout.entries()].map(([k, l]) => ({ k, width: l.width, height: l.height, ...(pos[k] ?? { x: l.x, y: l.y }) }))
+
+test('organizar um schema não cai em cima das outras tabelas', () => {
+  const s = {
+    tables: [tbl('x.a', 6), tbl('x.b', 6), tbl('x.c', 6), tbl('x.d', 6), tbl('vizinha', 3), tbl('outra', 3)],
+    refs: [],
+  }
+  // x.* empilhadas numa coluna; vizinha logo à direita da primeira, outra logo abaixo.
+  const positions = {
+    'x.a': { x: 0, y: 0 },
+    'x.b': { x: 0, y: 220 },
+    'x.c': { x: 0, y: 440 },
+    'x.d': { x: 0, y: 660 },
+    vizinha: { x: 230, y: 0 },
+    outra: { x: 230, y: 300 },
+  }
+  const { layout } = bankLayout(s, ['x'], positions)
+  const pos = organize(layout, s, ['x.a', 'x.b', 'x.c', 'x.d'], 'grid-sql')
+  expect(Object.keys(pos).sort()).toEqual(['x.a', 'x.b', 'x.c', 'x.d'])
+  expect(overlaps(after(layout, pos))).toBe(false)
+})
+
+test('banco fixado: tudo organizado fica dentro da área', () => {
+  const ts = Array.from({ length: 9 }, (_, i) => tbl(`t${i}`, 3))
+  const s = { tables: ts, refs: ts.slice(1).map((t) => ref(t.name, 't0')) }
+  const { layout } = bankLayout(s, [], {}, [], 'grid-sql')
+  // Área que comporta a grade 3x3 atual, mas não a coluna única de relações.
+  const xs = [...layout.values()]
+  const bounds = {
+    x: Math.min(...xs.map((l) => l.x)),
+    y: Math.min(...xs.map((l) => l.y)),
+    width: Math.max(...xs.map((l) => l.x + l.width)) - Math.min(...xs.map((l) => l.x)),
+    height: Math.max(...xs.map((l) => l.y + l.height)) - Math.min(...xs.map((l) => l.y)),
+  }
+  for (const m of MODES) {
+    const pos = organize(layout, s, [...layout.keys()], m, bounds)
+    expect(Object.keys(pos).length).toBe(9)
+    const rs = after(layout, pos)
+    expect(overlaps(rs)).toBe(false)
+    for (const r of rs) {
+      expect(r.x).toBeGreaterThanOrEqual(bounds.x)
+      expect(r.y).toBeGreaterThanOrEqual(bounds.y)
+      expect(r.x + r.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+      expect(r.y + r.height).toBeLessThanOrEqual(bounds.y + bounds.height)
+    }
+  }
+})
+
+test('banco fixado sem espaço: não mexe em nada', () => {
+  const s = { tables: [tbl('a', 3), tbl('b', 3)], refs: [] }
+  const { layout } = bankLayout(s, [], {})
+  expect(organize(layout, s, ['a', 'b'], 'relations', { x: 0, y: 0, width: 100, height: 100 })).toEqual({})
+})

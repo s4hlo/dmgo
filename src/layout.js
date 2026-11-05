@@ -93,8 +93,9 @@ export const MAX_COLUMN_H = 1400
 // `links` ([de, para]). Quem é referenciado fica à esquerda e quem referencia
 // vai para a direita. A ordem dentro de cada camada segue o baricentro dos
 // vizinhos (algumas passadas de ida e volta), o que reduz cruzamentos.
-// `gapX`: distância entre camadas. Retorna { id: { x, y, height } } a partir de (0, 0).
-function layered(nodes, links, gapX = GAP_X) {
+// `gapX`: distância entre camadas; `maxH`: altura em que uma camada quebra em
+// sub-colunas. Retorna { id: { x, y, height } } a partir de (0, 0).
+function layered(nodes, links, gapX = GAP_X, maxH = MAX_COLUMN_H) {
   const parents = new Map(nodes.map((n) => [n.id, new Set()]))
   const children = new Map(nodes.map((n) => [n.id, new Set()]))
   for (const [from, to] of links) {
@@ -173,7 +174,7 @@ function layered(nodes, links, gapX = GAP_X) {
     let y = 0
     for (const n of layer) {
       // Coluna cheia: começa uma sub-coluna ao lado (nunca deixa uma vazia).
-      if (y > 0 && y + n.height > MAX_COLUMN_H) {
+      if (y > 0 && y + n.height > maxH) {
         colX += colW + gapX / 2
         colW = 0
         y = 0
@@ -194,8 +195,15 @@ export const MODES = ['relations', 'schema', 'grid-sql', 'grid-az']
 // Nós ({ id, width, height }) em grade de ~√n colunas, na ordem recebida,
 // preenchida linha a linha. Cada coluna tem a largura do maior nó dela e cada
 // linha a altura do maior nó da linha.
-function gridNodes(nodes) {
-  const cols = Math.ceil(Math.sqrt(nodes.length))
+// `maxWidth`: se a grade passar dessa largura, usa menos colunas.
+function gridNodes(nodes, maxWidth = Infinity) {
+  let cols = Math.ceil(Math.sqrt(nodes.length))
+  const widthWith = (c) => {
+    const w = []
+    nodes.forEach((n, i) => (w[i % c] = Math.max(w[i % c] ?? 0, n.width)))
+    return w.reduce((a, b) => a + b, 0) + (w.length - 1) * (GAP_X / 2)
+  }
+  while (cols > 1 && widthWith(cols) > maxWidth) cols--
   const colW = []
   const rowH = []
   nodes.forEach((n, i) => {
@@ -217,7 +225,7 @@ function gridNodes(nodes) {
 
 // Nós ligados em camadas (layered) e os isolados, sem ligação com outro nó,
 // numa grade logo abaixo. Retorna { id: { x, y } } a partir de (0, 0).
-function relationsNodes(nodes, links, gapX = GAP_X) {
+function relationsNodes(nodes, links, gapX = GAP_X, maxH = MAX_COLUMN_H) {
   const ids = new Set(nodes.map((n) => n.id))
   const inside = links.filter(([a, b]) => a !== b && ids.has(a) && ids.has(b))
   const linked = new Set(inside.flat())
@@ -227,7 +235,7 @@ function relationsNodes(nodes, links, gapX = GAP_X) {
   const out = {}
   let bottom = 0
   if (connected.length) {
-    for (const [id, p] of Object.entries(layered(connected, inside, gapX))) {
+    for (const [id, p] of Object.entries(layered(connected, inside, gapX, maxH))) {
       out[id] = { x: p.x, y: p.y }
       bottom = Math.max(bottom, p.y + p.height)
     }
@@ -241,13 +249,14 @@ const tableNode = (t) => ({ id: key(t.name), ...tableSize(t) })
 const tableLinks = (refs) => refs.map((r) => [key(r.from.table), key(r.to.table)])
 
 // Por relações: tabelas ligadas em camadas e as isoladas em grade abaixo.
-export function layoutRelations(tables, refs) {
-  return relationsNodes(tables.map(tableNode), tableLinks(refs))
+// `maxH`: altura em que as camadas quebram em sub-colunas.
+export function layoutRelations(tables, refs, maxH = MAX_COLUMN_H) {
+  return relationsNodes(tables.map(tableNode), tableLinks(refs), GAP_X, maxH)
 }
 
 // Grade de tabelas. `order`: 'sql' (ordem recebida) ou 'az' (schema, sem
-// schema primeiro, e depois nome).
-export function layoutGrid(tables, order) {
+// schema primeiro, e depois nome). `maxWidth`: largura máxima da grade.
+export function layoutGrid(tables, order, maxWidth = Infinity) {
   const list = [...tables]
   if (order === 'az') {
     const sortKey = (t) => [(schemaOf(t) ?? '').toLowerCase(), baseName(t).toLowerCase()]
@@ -257,7 +266,7 @@ export function layoutGrid(tables, order) {
       return sa.localeCompare(sb) || na.localeCompare(nb)
     })
   }
-  return gridNodes(list.map(tableNode))
+  return gridNodes(list.map(tableNode), maxWidth)
 }
 
 // Tabelas em blocos: `blockOf(t)` dá o id do bloco ou null (tabela solta).
@@ -318,14 +327,15 @@ export function layoutBySchema(tables, refs) {
 }
 
 // Posições de `tables` (a partir de 0,0) no modo pedido; só contam as FKs
-// entre tabelas do conjunto.
-export function layoutTables(tables, refs, mode) {
+// entre tabelas do conjunto. `limits` ({ width, height }, opcional): espaço
+// disponível; a grade e as relações se ajustam a ele quando possível.
+export function layoutTables(tables, refs, mode, limits = {}) {
   const ids = new Set(tables.map((t) => key(t.name)))
   const inside = refs.filter((r) => ids.has(key(r.from.table)) && ids.has(key(r.to.table)))
-  if (mode === 'grid-sql') return layoutGrid(tables, 'sql')
-  if (mode === 'grid-az') return layoutGrid(tables, 'az')
+  if (mode === 'grid-sql') return layoutGrid(tables, 'sql', limits.width)
+  if (mode === 'grid-az') return layoutGrid(tables, 'az', limits.width)
   if (mode === 'schema') return layoutBySchema(tables, inside)
-  return layoutRelations(tables, inside)
+  return layoutRelations(tables, inside, Math.min(MAX_COLUMN_H, limits.height ?? Infinity))
 }
 
 // Posição automática de cada tabela. Schemas em `grouped` são organizados
@@ -420,20 +430,90 @@ export function bankLayout(schema, groupList, positions, collapsed = [], mode = 
   return { schemas, grouped, layout, groups, box }
 }
 
-// Novas posições (relativas ao banco) para as tabelas `keys`, no modo `mode`,
-// ancoradas no canto superior esquerdo de onde elas estão agora. `layout` é o
-// de bankLayout: usa o tamanho que está na tela (tabela recolhida inclusive).
-export function organize(layout, schema, keys, mode) {
-  const items = keys.map((k) => layout.get(k)).filter(Boolean)
-  if (items.length === 0) return {}
-  const x0 = Math.min(...items.map((l) => l.x))
-  const y0 = Math.min(...items.map((l) => l.y))
+// Área útil de um banco fixado (moldura menos margens e rótulo); null se não fixado.
+export const pinnedArea = (box) =>
+  box && {
+    x: box.x + BANK_PAD,
+    y: box.y + BANK_LABEL + BANK_PAD,
+    width: box.width - BANK_PAD * 2,
+    height: box.height - BANK_LABEL - BANK_PAD * 2,
+  }
+
+// Folga mínima entre tabelas ao procurar um lugar livre.
+const CLEAR = GAP_Y / 2
+
+const hits = (a, b) =>
+  a.x < b.x + b.width + CLEAR && b.x < a.x + a.width + CLEAR && a.y < b.y + b.height + CLEAR && b.y < a.y + a.height + CLEAR
+const inside = (r, area) =>
+  !area || (r.x >= area.x && r.y >= area.y && r.x + r.width <= area.x + area.width && r.y + r.height <= area.y + area.height)
+
+// Novas posições (relativas ao banco) para as tabelas `keys`, no modo `mode`.
+// Os contornos de schema não contam; as outras tabelas do banco são
+// obstáculos. O bloco organizado tenta ficar no canto onde as tabelas estavam;
+// se encostar em outra tabela, vai para o lugar livre mais próximo; se nenhum
+// lugar comporta o bloco, as tabelas são encaixadas uma a uma. `bounds`
+// ({ x, y, width, height }, banco fixado): tudo tem de ficar dentro; sem
+// espaço, devolve {} (nada se move). `layout` é o de bankLayout: usa o
+// tamanho que está na tela (tabela recolhida inclusive).
+export function organize(layout, schema, keys, mode, bounds = null) {
+  const targets = new Set(keys.filter((k) => layout.has(k)))
+  if (targets.size === 0) return {}
+  const items = [...targets].map((k) => layout.get(k))
+  const obstacles = [...layout.entries()].filter(([k]) => !targets.has(k)).map(([, l]) => l)
+  const free = (r) => inside(r, bounds) && !obstacles.some((o) => hits(r, o))
+
+  let ax = Math.min(...items.map((l) => l.x))
+  let ay = Math.min(...items.map((l) => l.y))
+  if (bounds) {
+    ax = Math.max(bounds.x, ax)
+    ay = Math.max(bounds.y, ay)
+  }
   const pos = layoutTables(
     items.map((l) => l.table),
     schema.refs,
     mode,
+    bounds ? { width: bounds.x + bounds.width - ax, height: bounds.y + bounds.height - ay } : {},
   )
-  return Object.fromEntries(Object.entries(pos).map(([k, p]) => [k, { x: x0 + p.x, y: y0 + p.y }]))
+  const rects = Object.entries(pos).map(([k, p]) => ({ k, ...p, width: layout.get(k).width, height: layout.get(k).height }))
+
+  // Pontos candidatos: o canto de antes, o canto da área e logo depois de
+  // cada obstáculo (à direita e abaixo), combinados.
+  const spots = (placed) => {
+    const xs = [ax, ...placed.map((o) => o.x + o.width + CLEAR)]
+    const ys = [ay, ...placed.map((o) => o.y + o.height + CLEAR)]
+    if (bounds) {
+      xs.push(bounds.x)
+      ys.push(bounds.y)
+    }
+    return xs.flatMap((x) => ys.map((y) => ({ x, y })))
+  }
+
+  // 1) O bloco inteiro, no lugar livre mais perto do canto de antes.
+  let best = null
+  for (const { x, y } of spots(obstacles)) {
+    const moved = rects.map((r) => ({ ...r, x: x + r.x, y: y + r.y }))
+    if (!moved.every(free)) continue
+    const d = Math.hypot(x - ax, y - ay)
+    if (!best || d < best.d) best = { d, moved }
+  }
+  if (best) return Object.fromEntries(best.moved.map((r) => [r.k, { x: r.x, y: r.y }]))
+
+  // 2) Uma a uma, na ordem do modo (coluna e depois linha), no lugar livre
+  // mais acima e depois mais à esquerda.
+  const placed = [...obstacles]
+  const out = {}
+  for (const r of [...rects].sort((a, b) => a.x - b.x || a.y - b.y)) {
+    let spot = null
+    for (const { x, y } of spots(placed)) {
+      const c = { x, y, width: r.width, height: r.height }
+      if (!inside(c, bounds) || placed.some((o) => hits(c, o))) continue
+      if (!spot || y < spot.y || (y === spot.y && x < spot.x)) spot = c
+    }
+    if (!spot) return {}
+    placed.push(spot)
+    out[r.k] = { x: spot.x, y: spot.y }
+  }
+  return out
 }
 
 // Caixa (coordenadas do mundo) que envolve as molduras de todos os bancos

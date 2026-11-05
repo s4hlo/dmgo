@@ -7,3 +7,7 @@ export function nextName(banks, base, numbered = false) {
   while (names.has(`${base} ${n}`)) n++
   return `${base} ${n}`
 }
+
+// Mudança no SQL de um banco: editar o texto desfixa o banco (tabelas novas
+// ou maiores podem não caber na moldura fixada).
+export const withSql = (bank, sql) => ({ sql, pinned: sql === bank.sql ? bank.pinned : null })

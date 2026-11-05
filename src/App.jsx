@@ -6,8 +6,8 @@ import Warnings from './Warnings.jsx'
 import Splitter from './Splitter.jsx'
 import ShareMenu from './ShareMenu.jsx'
 import { SAMPLE } from './sample.js'
-import { nextName } from './banks.js'
-import { bankLayout, organize, schemaColor, schemaOf } from './layout.js'
+import { nextName, withSql } from './banks.js'
+import { bankLayout, organize, pinnedArea, schemaColor, schemaOf } from './layout.js'
 import { parseSQL } from './parser.js'
 import { tableAt } from './navigate.js'
 import { decodeBanks, encodeBanks, shareUrl } from './share.js'
@@ -281,7 +281,7 @@ export default function App() {
           if (keys.length === 0) return b
           return {
             ...b,
-            positions: { ...b.positions, ...organize(layout, s, keys, mode) },
+            positions: { ...b.positions, ...organize(layout, s, keys, mode, pinnedArea(b.pinned)) },
             ...(target.kind === 'schema' ? {} : { layoutMode: mode }),
           }
         }),
@@ -305,7 +305,7 @@ export default function App() {
     const el = e.target
     const { selectionStart: s, selectionEnd: end } = el
     const sql = active.sql
-    updateActive(() => ({ sql: sql.slice(0, s) + '  ' + sql.slice(end) }), `sql:${active.id}`)
+    updateActive((b) => withSql(b, sql.slice(0, s) + '  ' + sql.slice(end)), `sql:${active.id}`)
     requestAnimationFrame(() => el.setSelectionRange(s + 2, s + 2))
   }
 
@@ -383,7 +383,7 @@ export default function App() {
             <Editor
               key={active.id}
               value={active.sql}
-              onChange={(e) => updateActive(() => ({ sql: e.target.value }), `sql:${active.id}`)}
+              onChange={(e) => updateActive((b) => withSql(b, e.target.value), `sql:${active.id}`)}
               onKeyDown={onKeyDown}
               onCaret={(pos) => setCaret({ bankId: active.id, pos })}
               ref={editorRef}

@@ -6,6 +6,7 @@ import Warnings from './Warnings.jsx'
 import { schemaColor, schemaOf } from './layout.js'
 import { parseSQL } from './parser.js'
 import { tableAt } from './navigate.js'
+import { decodeBanks, encodeBanks, shareUrl } from './share.js'
 import { createHistory, isAppUndoTarget, push, redo, replace, undo } from './history.js'
 import './App.css'
 
@@ -213,6 +214,35 @@ export default function App() {
       positions: {},
     }))
 
+  // Abrir um link #b=...: os bancos dele entram como abas novas.
+  useEffect(() => {
+    if (!location.hash.startsWith('#b=')) return
+    const data = location.hash.slice(3)
+    history.replaceState(null, '', location.pathname + location.search)
+    decodeBanks(data).then(
+      (shared) => {
+        if (shared.length === 0) return
+        const fresh = shared.map((b) => ({ ...b, id: newId(), offset: null }))
+        setBanks((bs) => [...bs, ...fresh])
+        setActiveId(fresh[0].id)
+      },
+      () => window.alert('Link inválido: não deu para ler os bancos.'),
+    )
+  }, [setBanks])
+
+  const [shareLabel, setShareLabel] = useState(null)
+  const share = async () => {
+    const url = shareUrl(await encodeBanks(banks.filter((b) => b.visible)))
+    try {
+      await navigator.clipboard.writeText(url)
+      const kb = Math.round(url.length / 1024)
+      setShareLabel(url.length > 8000 ? `Link copiado (grande: ${kb} KB)` : 'Link copiado')
+    } catch {
+      window.prompt('Copie o link:', url)
+    }
+    setTimeout(() => setShareLabel(null), 2000)
+  }
+
   const loadSample = () => {
     const sql = active.sql
     if (sql.trim() && sql !== SAMPLE && !window.confirm(`Substituir o SQL de "${active.name}" pelo exemplo?`)) return
@@ -295,6 +325,14 @@ export default function App() {
             ))}
           </div>
         )}
+        <button
+          type="button"
+          onClick={share}
+          disabled={!banks.some((b) => b.visible)}
+          title="Copiar um link com os bancos visíveis"
+        >
+          {shareLabel ?? 'Compartilhar'}
+        </button>
         <button type="button" onClick={loadSample}>
           Exemplo
         </button>

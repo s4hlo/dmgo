@@ -419,6 +419,12 @@ main {
   stroke-linejoin: round;
 }
 
+.zoom-bar .zoom-text {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
 .zoom-sep {
   width: 1px;
   height: 16px;

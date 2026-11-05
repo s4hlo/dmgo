@@ -23,3 +23,13 @@ test('DEFAULT longo é cortado em DEFAULT_MAX + reticências', () => {
   const diff = width([column({ default: 'x'.repeat(40) })]) - width([column()])
   expect(Math.abs(diff - (3 + DEFAULT_MAX + 1) * CHAR)).toBeLessThanOrEqual(1)
 })
+
+test('worldBox une as molduras dos bancos já deslocadas', async () => {
+  const { worldBox } = await import('./layout.js')
+  const views = [
+    { box: { x: -10, y: -20, width: 100, height: 50 }, offset: { x: 0, y: 0 } },
+    { box: { x: 0, y: 0, width: 30, height: 30 }, offset: { x: 200, y: 100 } },
+  ]
+  expect(worldBox(views)).toEqual({ x: -10, y: -20, width: 240, height: 150 })
+  expect(worldBox([])).toBeNull()
+})

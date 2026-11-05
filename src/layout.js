@@ -270,3 +270,15 @@ export function bankLayout(schema, groupList, positions) {
   }
   return { schemas, grouped, layout, groups, box }
 }
+
+// Caixa (coordenadas do mundo) que envolve as molduras de todos os bancos
+// já deslocados pelo offset; null se não há banco.
+export function worldBox(views) {
+  if (views.length === 0) return null
+  const boxes = views.map((v) => ({ ...v.box, x: v.box.x + v.offset.x, y: v.box.y + v.offset.y }))
+  const x1 = Math.min(...boxes.map((b) => b.x))
+  const y1 = Math.min(...boxes.map((b) => b.y))
+  const x2 = Math.max(...boxes.map((b) => b.x + b.width))
+  const y2 = Math.max(...boxes.map((b) => b.y + b.height))
+  return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 }
+}

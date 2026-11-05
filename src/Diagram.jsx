@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Bank from './Bank.jsx'
-import { BANK_GAP, bankLayout } from './layout.js'
+import { BANK_GAP, bankLayout, worldBox } from './layout.js'
+import { downloadPng, downloadSvg, exportName, exportSvg } from './export.js'
 
 const MIN_ZOOM = 0.2
 const MAX_ZOOM = 3
@@ -25,6 +26,7 @@ export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, on
   const svgRef = useRef(null)
   const wrapRef = useRef(null)
   const drag = useRef(null)
+  const contentRef = useRef(null)
   const [tip, setTip] = useState(null)
   const [view, setView] = useState({ x: 0, y: 0, k: 1 })
 
@@ -77,12 +79,9 @@ export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, on
 
   // Enquadra as molduras de todos os bancos visíveis, sem passar de 100%.
   const fit = () => {
-    if (views.length === 0) return setView({ x: 0, y: 0, k: 1 })
-    const items = views.map((v) => ({ ...v.box, x: v.box.x + v.offset.x, y: v.box.y + v.offset.y }))
-    const x1 = Math.min(...items.map((l) => l.x))
-    const y1 = Math.min(...items.map((l) => l.y))
-    const x2 = Math.max(...items.map((l) => l.x + l.width))
-    const y2 = Math.max(...items.map((l) => l.y + l.height))
+    const world = worldBox(views)
+    if (!world) return setView({ x: 0, y: 0, k: 1 })
+    const [x1, y1, x2, y2] = [world.x, world.y, world.x + world.width, world.y + world.height]
     const { width, height } = svgRef.current.getBoundingClientRect()
     const k = clampZoom(Math.min(1, (width - FIT_PAD * 2) / (x2 - x1), (height - FIT_PAD * 2) / (y2 - y1)))
     setView({ k, x: (width - (x2 - x1) * k) / 2 - x1 * k, y: (height - (y2 - y1) * k) / 2 - y1 * k })
@@ -143,6 +142,17 @@ export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, on
   }
   const hideTip = () => setTip(null)
 
+  const hasTables = views.some((v) => v.bank.schema.tables.length > 0)
+
+  const exportAs = (format) => {
+    const box = worldBox(views)
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+    const svg = exportSvg(contentRef.current, box, bg)
+    if (format === 'svg') return downloadSvg(svg, `${exportName()}.svg`)
+    const size = svg.match(/width="(\d+)" height="(\d+)"/)
+    return downloadPng(svg, Number(size[1]), Number(size[2]), `${exportName()}.png`)
+  }
+
   const empty =
     banks.length === 0
       ? 'Nenhum banco visível: clique no olho de uma aba'
@@ -174,7 +184,7 @@ export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, on
         </defs>
         <rect width="100%" height="100%" fill="url(#grid)" />
 
-        <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
+        <g ref={contentRef} transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
           {views.map((v) => (
             <Bank
               key={v.bank.id}
@@ -217,6 +227,13 @@ export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, on
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
             <path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9" />
           </svg>
+        </button>
+        <span className="zoom-sep" />
+        <button type="button" className="zoom-text" onClick={() => exportAs('svg')} disabled={!hasTables} title="Exportar SVG">
+          SVG
+        </button>
+        <button type="button" className="zoom-text" onClick={() => exportAs('png')} disabled={!hasTables} title="Exportar PNG">
+          PNG
         </button>
       </div>
     </div>

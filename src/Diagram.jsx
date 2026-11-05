@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Bank from './Bank.jsx'
 import { BANK_GAP, bankLayout, worldBox } from './layout.js'
+import { searchTables } from './navigate.js'
 import { downloadPng, downloadSvg, exportName, exportSvg } from './export.js'
 
 const MIN_ZOOM = 0.2
@@ -29,6 +30,8 @@ export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, on
   const contentRef = useRef(null)
   const [tip, setTip] = useState(null)
   const [view, setView] = useState({ x: 0, y: 0, k: 1 })
+  const [query, setQuery] = useState('')
+  const [hit, setHit] = useState(0)
 
   // Layout de cada banco. Banco sem `offset` vai para a direita do banco
   // mais à direita; o App grava essa posição via onPlace.
@@ -142,6 +145,37 @@ export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, on
   }
   const hideTip = () => setTip(null)
 
+  // Busca: resultado atual destacado e centralizado (zoom mínimo 0,6).
+  const results = useMemo(() => searchTables(views, query), [views, query])
+  const current = results.length ? results[((hit % results.length) + results.length) % results.length] : null
+
+  const centerOn = (r) => {
+    const { width, height } = svgRef.current.getBoundingClientRect()
+    setView((v) => {
+      const k = Math.max(v.k, 0.6)
+      return { k, x: width / 2 - (r.x + r.width / 2) * k, y: height / 2 - (r.y + r.height / 2) * k }
+    })
+  }
+
+  const onSearchChange = (e) => {
+    const q = e.target.value
+    setQuery(q)
+    setHit(0)
+    const first = searchTables(views, q)[0]
+    if (first) centerOn(first)
+  }
+
+  const onSearchKey = (e) => {
+    if (e.key === 'Escape') {
+      setQuery('')
+      setHit(0)
+    } else if (e.key === 'Enter' && results.length) {
+      const next = hit + (e.shiftKey ? -1 : 1)
+      setHit(next)
+      centerOn(results[((next % results.length) + results.length) % results.length])
+    }
+  }
+
   const hasTables = views.some((v) => v.bank.schema.tables.length > 0)
 
   const exportAs = (format) => {
@@ -192,6 +226,7 @@ export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, on
               framed={views.length > 1}
               selected={v.bank.id === activeId}
               focused={focus?.bankId === v.bank.id ? focus.table : null}
+              found={current?.bankId === v.bank.id ? current.table : null}
               onPointerDown={(e, target) => onPointerDown(e, v, target)}
               onShowTip={showTip}
               onHideTip={hideTip}
@@ -205,6 +240,22 @@ export default function Diagram({ banks, activeId, focus, onMove, onMoveBank, on
           </text>
         )}
       </svg>
+
+      <div className="search">
+        <input
+          type="search"
+          placeholder="Buscar tabela"
+          aria-label="Buscar tabela"
+          value={query}
+          onChange={onSearchChange}
+          onKeyDown={onSearchKey}
+        />
+        {query.trim() && (
+          <span className="search-count">
+            {results.length ? `${results.indexOf(current) + 1}/${results.length}` : '0'}
+          </span>
+        )}
+      </div>
 
       {tip && (
         <div className="note-tip" role="tooltip" style={{ left: tip.x, top: tip.y }}>

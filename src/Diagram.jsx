@@ -118,7 +118,7 @@ export default function Diagram({
   // mais à direita; o App grava essa posição via onPlace.
   const views = useMemo(() => {
     const out = banks.map((bank) => {
-      const v = { bank, ...bankLayout(bank.schema, bank.groups, bank.positions, exporting ? [] : bank.collapsed) }
+      const v = { bank, ...bankLayout(bank.schema, bank.groups, bank.positions, exporting ? [] : bank.collapsed, bank.layoutMode) }
       // Banco fixado: a moldura não muda. Na exportação, cresce se preciso para nada ficar cortado.
       if (bank.pinned) v.box = exporting ? unionBox(bank.pinned, v.box) : bank.pinned
       return v

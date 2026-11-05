@@ -3,8 +3,8 @@
 export const HEADER = 34
 export const ROW = 26
 export const CHAR = 7.8 // largura aproximada de um caractere em 13px monospace
-const GAP_X = 120
-const GAP_Y = 48
+export const GAP_X = 120
+export const GAP_Y = 48
 const MARGIN = 40
 
 // Espaço interno da área de um grupo e altura do rótulo com o nome do schema.
@@ -380,14 +380,20 @@ const EMPTY_BANK = { width: 260, height: 90 }
 // Layout completo de um banco, em coordenadas relativas à origem dele:
 // posição de cada tabela, caixas dos grupos de schema e a moldura do banco.
 // `collapsed`: chaves das tabelas recolhidas (só PK/FK aparecem).
-export function bankLayout(schema, groupList, positions, collapsed = []) {
+// `mode`: modo de organizar das tabelas que ainda não têm posição salva.
+export function bankLayout(schema, groupList, positions, collapsed = [], mode = 'relations') {
   const grouped = new Set(groupList)
   const shut = new Set(collapsed)
   const schemas = [...new Set(schema.tables.map(schemaOf).filter((s) => s !== null))]
   const tables = schema.tables.map((t) =>
     shut.has(key(t.name)) ? collapseTable(t, schema.refs) : { ...t, hidden: 0 },
   )
-  const auto = autoLayout(tables, schema.refs, grouped)
+  const auto =
+    mode === 'relations' || !MODES.includes(mode)
+      ? autoLayout(tables, schema.refs, grouped)
+      : Object.fromEntries(
+          Object.entries(layoutTables(tables, schema.refs, mode)).map(([k, p]) => [k, { x: MARGIN + p.x, y: MARGIN + p.y }]),
+        )
   const layout = new Map()
   for (const t of tables) {
     const k = key(t.name)
@@ -412,6 +418,22 @@ export function bankLayout(schema, groupList, positions, collapsed = []) {
     }
   }
   return { schemas, grouped, layout, groups, box }
+}
+
+// Novas posições (relativas ao banco) para as tabelas `keys`, no modo `mode`,
+// ancoradas no canto superior esquerdo de onde elas estão agora. `layout` é o
+// de bankLayout: usa o tamanho que está na tela (tabela recolhida inclusive).
+export function organize(layout, schema, keys, mode) {
+  const items = keys.map((k) => layout.get(k)).filter(Boolean)
+  if (items.length === 0) return {}
+  const x0 = Math.min(...items.map((l) => l.x))
+  const y0 = Math.min(...items.map((l) => l.y))
+  const pos = layoutTables(
+    items.map((l) => l.table),
+    schema.refs,
+    mode,
+  )
+  return Object.fromEntries(Object.entries(pos).map(([k, p]) => [k, { x: x0 + p.x, y: y0 + p.y }]))
 }
 
 // Caixa (coordenadas do mundo) que envolve as molduras de todos os bancos

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { CHAR, DEFAULT_MAX, MAX_COLUMN_H, MODES, NN_CHIP, layoutBySchema, layoutGrid, layoutRelations, layoutTables, schemaOf, tableSize } from './layout.js'
+import { CHAR, bankLayout, DEFAULT_MAX, GAP_Y, MAX_COLUMN_H, MODES, NN_CHIP, layoutBySchema, layoutGrid, layoutRelations, layoutTables, organize, schemaOf, tableSize } from './layout.js'
 
 const tbl = (name, rows = 1) => ({
   name,
@@ -182,4 +182,34 @@ test('por schema: caixas dos schemas não se cruzam, sem schema é um bloco', ()
 test('por schema: schema referenciado fica à esquerda', () => {
   const pos = layoutBySchema([tbl('loja.pedido'), tbl('auth.users')], [ref('loja.pedido', 'auth.users')])
   expect(pos['auth.users'].x).toBeLessThan(pos['loja.pedido'].x)
+})
+
+const sch = { tables: [tbl('a'), tbl('b'), tbl('x.c'), tbl('x.d')], refs: [ref('b', 'a')] }
+
+test('organize devolve só as chaves pedidas, ancoradas no canto de antes', () => {
+  const { layout } = bankLayout(sch, [], { 'x.c': { x: 500, y: 300 }, 'x.d': { x: 900, y: 700 } })
+  const pos = organize(layout, sch, ['x.c', 'x.d'], 'grid-sql')
+  expect(Object.keys(pos).sort()).toEqual(['x.c', 'x.d'])
+  expect(Math.min(pos['x.c'].x, pos['x.d'].x)).toBe(500)
+  expect(Math.min(pos['x.c'].y, pos['x.d'].y)).toBe(300)
+})
+
+test('organize com escopo vazio devolve {}', () => {
+  const { layout } = bankLayout(sch, [], {})
+  expect(organize(layout, sch, [], 'relations')).toEqual({})
+})
+
+test('organize usa o tamanho recolhido da tabela', () => {
+  const b = { ...tbl('b', 20) }
+  b.columns = [{ name: 'a_id', type: 'INT', default: null, indexed: false, fk: true }, ...b.columns]
+  const big = { tables: [tbl('a', 1), b, tbl('c')], refs: [] }
+  const { layout } = bankLayout(big, [], {}, ['b'])
+  const pos = organize(layout, big, ['a', 'b', 'c'], 'grid-sql')
+  // grade 2x2: c fica na linha de baixo, logo abaixo da maior altura da linha 1 (b recolhida).
+  expect(pos.c.y - Math.min(...Object.values(pos).map((p) => p.y))).toBe(layout.get('b').height + GAP_Y)
+})
+
+test('bankLayout posiciona tabelas sem posição pelo modo', () => {
+  const grid = bankLayout(sch, [], {}, [], 'grid-az').layout
+  expect(grid.get('a').y).toBe(grid.get('b').y) // mesma linha da grade
 })

@@ -1,16 +1,64 @@
-# React + Vite
+# dmgo
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Diagrama entidade-relacionamento a partir de DDL SQL. Você escreve (ou cola) os
+`CREATE TABLE` no editor e o diagrama se atualiza enquanto você digita. Dá para
+ter vários bancos em abas e ver mais de um ao mesmo tempo no canvas.
 
-Currently, two official plugins are available:
+Tudo roda no navegador: o SQL, as posições e as abas ficam no `localStorage`.
+Nada é enviado para servidor nenhum.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Rodando
 
-## React Compiler
+```sh
+bun install
+bun run dev     # servidor de desenvolvimento
+bun test        # testes (parser, layout, histórico, link, busca)
+bun run lint    # oxlint
+bun run build   # build de produção em dist/
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## O que o parser entende
 
-## Expanding the Oxlint configuration
+- `CREATE TABLE` com colunas, tipos, `PRIMARY KEY` (de coluna e composta),
+  `NOT NULL`, `UNIQUE`, `DEFAULT`, `REFERENCES` e `FOREIGN KEY`.
+- `ALTER TABLE [ONLY] ... ADD [CONSTRAINT] PRIMARY KEY / FOREIGN KEY` (formato
+  do `pg_dump`) e `ALTER TABLE ... ADD [COLUMN]`.
+- `CREATE [UNIQUE] INDEX ... ON tabela (colunas)` e `KEY`/`INDEX` dentro do
+  `CREATE TABLE`: a primeira coluna do índice ganha o chip **IX**.
+- `CREATE TYPE ... AS ENUM (...)`: passar o mouse no tipo mostra os valores.
+- `CREATE [OR REPLACE | MATERIALIZED] VIEW ... AS SELECT ...`: aparece tracejada,
+  com as colunas da lista do `SELECT`.
+- Comentários: `--` e `/* */` logo acima da tabela/coluna ou no fim da linha,
+  `COMMENT ON TABLE/COLUMN ... IS '...'` (PostgreSQL) e `COMMENT '...'` (MySQL).
+- Nomes com schema (`auth.users`) e com aspas, crases ou colchetes.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+O resto (funções, triggers, `INSERT`, `GRANT`...) é ignorado sem quebrar.
+Referências para tabelas ou colunas que não existem, tabelas duplicadas e
+`CREATE TABLE` que não deu para ler aparecem como **avisos** abaixo do editor;
+clicar no aviso seleciona o trecho.
+
+## Usando
+
+- **Abas**: `+` cria um banco, o olho mostra/esconde no canvas, duplo clique
+  renomeia, `×` fecha.
+- **Canvas**: arraste o fundo para mover, a roda do mouse para zoom, arraste
+  tabelas, grupos de schema ou a moldura do banco. "Organizar" refaz o layout
+  automático da aba ativa.
+- **Clique numa tabela** para abrir o `CREATE` dela no editor. Com o cursor
+  dentro de um comando no editor, a tabela fica destacada no canvas.
+- **Busca** (canto superior esquerdo): Enter vai para o próximo resultado,
+  Shift+Enter para o anterior, Esc limpa.
+- **Minimapa** (canto inferior esquerdo): clique ou arraste para ir até lá.
+- **Exportar**: botões SVG e PNG na barra de zoom; exporta todos os bancos
+  visíveis no tema atual.
+- **Compartilhar**: copia um link com os bancos visíveis dentro da própria URL.
+  Quem abrir o link recebe esses bancos como abas novas.
+
+## Atalhos
+
+| Atalho | Ação |
+| --- | --- |
+| Ctrl/Cmd+Z | Desfazer (digitação, arraste, fechar aba...) |
+| Ctrl/Cmd+Shift+Z ou Ctrl+Y | Refazer |
+| Tab no editor | Insere dois espaços |
+| Duplo clique na aba | Renomear |

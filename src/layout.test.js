@@ -269,3 +269,29 @@ test('banco fixado sem espaço: não mexe em nada', () => {
   const { layout } = bankLayout(s, [], {})
   expect(organize(layout, s, ['a', 'b'], 'relations', { x: 0, y: 0, width: 100, height: 100 })).toEqual({})
 })
+
+test('banco fixado organizado inteiro aproveita a área toda', () => {
+  const ts = Array.from({ length: 6 }, (_, i) => tbl(`t${i}`, 3))
+  const s = { tables: ts, refs: [ref('t1', 't0'), ref('t2', 't0')] }
+  const { layout } = bankLayout(s, [], {})
+  // Área larga e baixa, bem maior que o necessário.
+  const bounds = { x: 0, y: 0, width: 2400, height: 700 }
+  for (const m of MODES) {
+    const pos = organize(layout, s, [...layout.keys()], m, bounds)
+    const rs = after(layout, pos)
+    expect(overlaps(rs)).toBe(false)
+    const x1 = Math.min(...rs.map((r) => r.x))
+    const y1 = Math.min(...rs.map((r) => r.y))
+    const x2 = Math.max(...rs.map((r) => r.x + r.width))
+    const y2 = Math.max(...rs.map((r) => r.y + r.height))
+    expect([m, x1, y1]).toEqual([m, 0, 0])
+    expect([m, Math.round(x2)]).toEqual([m, 2400])
+    expect([m, Math.round(y2)]).toEqual([m, 700])
+  }
+})
+
+test('grade num banco fixado largo usa mais colunas', () => {
+  const ts = Array.from({ length: 6 }, (_, i) => tbl(`t${i}`, 3))
+  const pos = layoutGrid(ts, 'sql', { width: 2400, height: 300 })
+  expect(new Set(Object.values(pos).map((p) => p.y)).size).toBe(1)
+})

@@ -53,7 +53,8 @@ clicar no aviso seleciona o trecho.
   visíveis. As tabelas ficam no mesmo canto em que estavam, nunca em cima de
   outra tabela (se não couberem ali, vão para o lugar livre mais próximo), e
   Ctrl+Z desfaz tudo de uma vez. Os contornos de schema não contam e podem se
-  sobrepor. Num banco fixado, tudo fica dentro da moldura. Modos:
+  sobrepor. Num banco fixado, tudo fica dentro da moldura e, organizando o
+  banco inteiro, as tabelas se espalham para ocupar a moldura toda. Modos:
   - *Por relações*: quem é referenciado à esquerda, quem referencia à direita;
     tabelas sem FK vão para uma grade embaixo.
   - *Por schema*: cada schema vira um bloco, e os blocos se arrumam pelas FKs

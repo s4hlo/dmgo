@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import Bank from './Bank.jsx'
 import Minimap from './Minimap.jsx'
@@ -71,6 +71,7 @@ const zoomAt = (factor, px, py) => (v) => {
 //   onPin(bankId, box | null)             fixa a moldura do banco (box relativo ao banco) ou solta
 // `focus`: { bankId, table } destacada pelo cursor do editor, ou null.
 // `fitKey`: mudar o valor enquadra todos os bancos de novo.
+// `exportRef`: recebe { exportAs(format) } para o header baixar 'png' ou 'svg'.
 export default function Diagram({
   banks,
   activeId,
@@ -84,6 +85,7 @@ export default function Diagram({
   onToggleCollapse,
   onToggleAllCollapsed,
   onPin,
+  exportRef,
 }) {
   const svgRef = useRef(null)
   const wrapRef = useRef(null)
@@ -324,8 +326,6 @@ export default function Diagram({
     }
   }
 
-  const hasTables = views.some((v) => v.bank.schema.tables.length > 0)
-
   // Layout do último render, para a exportação ler logo depois do flushSync.
   const viewsRef = useRef(views)
   useLayoutEffect(() => {
@@ -348,6 +348,8 @@ export default function Diagram({
     const size = svg.match(/width="(\d+)" height="(\d+)"/)
     return downloadPng(svg, Number(size[1]), Number(size[2]), `${exportName()}.png`)
   }
+
+  useImperativeHandle(exportRef, () => ({ exportAs }))
 
   const empty =
     banks.length === 0
@@ -509,13 +511,6 @@ export default function Diagram({
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
             <path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9" />
           </svg>
-        </button>
-        <span className="zoom-sep" />
-        <button type="button" className="zoom-text" onClick={() => exportAs('svg')} disabled={!hasTables} title="Exportar SVG">
-          SVG
-        </button>
-        <button type="button" className="zoom-text" onClick={() => exportAs('png')} disabled={!hasTables} title="Exportar PNG">
-          PNG
         </button>
       </div>
     </div>

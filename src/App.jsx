@@ -4,6 +4,7 @@ import Editor from './Editor.jsx'
 import Tabs from './Tabs.jsx'
 import Warnings from './Warnings.jsx'
 import Splitter from './Splitter.jsx'
+import ShareMenu from './ShareMenu.jsx'
 import { SAMPLE } from './sample.js'
 import { nextName } from './banks.js'
 import { schemaColor, schemaOf } from './layout.js'
@@ -88,6 +89,7 @@ export default function App() {
   const [activeId, setActiveId] = useState(() => load('activeId', null))
   const editorRef = useRef(null)
   const sideRef = useRef(null)
+  const exportRef = useRef(null)
   // Largura do editor em px; null = padrão do CSS (38%).
   const [sideWidth, setSideWidth] = useState(() => load('sideWidth', null))
   useEffect(() => save('sideWidth', sideWidth), [sideWidth])
@@ -322,14 +324,13 @@ export default function App() {
             ))}
           </div>
         )}
-        <button
-          type="button"
-          onClick={share}
-          disabled={!banks.some((b) => b.visible)}
-          title="Copiar um link com os bancos visíveis"
-        >
-          {shareLabel ?? 'Compartilhar'}
-        </button>
+        <ShareMenu
+          label={shareLabel}
+          canShare={visible.length > 0}
+          canExport={visible.some((b) => b.schema.tables.length > 0)}
+          onShare={share}
+          onExport={(format) => exportRef.current?.exportAs(format)}
+        />
         <button type="button" onClick={loadSample} title="Abrir o SQL de exemplo numa aba nova">
           Exemplo
         </button>
@@ -381,6 +382,7 @@ export default function App() {
           onToggleCollapse={toggleCollapse}
           onToggleAllCollapsed={toggleAllCollapsed}
           onPin={onPin}
+          exportRef={exportRef}
         />
       </main>
     </div>

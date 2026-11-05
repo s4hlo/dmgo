@@ -1,3 +1,4 @@
+-- TITLE: Tour do dmgo
 -- Exemplo do dmgo: um pouco de tudo que o diagrama entende.
 -- Edite à vontade; o diagrama atualiza enquanto você digita.
 -- Dicas: clique numa tabela para ir ao SQL dela, Ctrl+Z desfaz,

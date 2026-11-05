@@ -7,7 +7,7 @@ import Splitter from './Splitter.jsx'
 import ShareMenu from './ShareMenu.jsx'
 import ExamplesMenu from './ExamplesMenu.jsx'
 import { EXAMPLES, TOUR_SQL } from './examples.js'
-import { nextName, withSql } from './banks.js'
+import { bankName, nextName, withSql } from './banks.js'
 import { bankLayout, organize, pinnedArea, schemaColor, schemaOf } from './layout.js'
 import { parseSQL } from './parser.js'
 import { tableAt } from './navigate.js'
@@ -240,7 +240,7 @@ export default function App() {
   const closeBank = (id) => {
     const i = banks.findIndex((b) => b.id === id)
     const bank = banks[i]
-    if (bank.sql.trim() && !window.confirm(`Fechar "${bank.name}"? O SQL dele será perdido.`)) return
+    if (bank.sql.trim() && !window.confirm(`Fechar "${bankName(bank)}"? O SQL dele será perdido.`)) return
     const rest = banks.filter((b) => b.id !== id)
     if (rest.length === 0) {
       const fresh = newBank([])
@@ -329,7 +329,7 @@ export default function App() {
         </button>
         <h1>dmgo</h1>
         <span className="stats">
-          {active.name}: {plural(tableCount, 'tabela', 'tabelas')} ·{' '}
+          {bankName(active)}: {plural(tableCount, 'tabela', 'tabelas')} ·{' '}
           {viewCount > 0 && <>{plural(viewCount, 'view', 'views')} · </>}
           {plural(schema.refs.length, 'relação', 'relações')}
         </span>

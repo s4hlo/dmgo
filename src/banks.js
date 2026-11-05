@@ -11,3 +11,13 @@ export function nextName(banks, base, numbered = false) {
 // Mudança no SQL de um banco: editar o texto desfixa o banco (tabelas novas
 // ou maiores podem não caber na moldura fixada).
 export const withSql = (bank, sql) => ({ sql, pinned: sql === bank.sql ? bank.pinned : null })
+
+// "-- TITLE: Nome" (ou "-- TITLE Nome") na primeira linha do SQL dá nome ao
+// banco; sem isso, null e vale o nome da aba.
+export function sqlTitle(sql) {
+  const m = /^\s*--\s*TITLE\b\s*:?\s*(.*)$/i.exec(sql.split('\n', 1)[0])
+  const title = m && m[1].trim()
+  return title || null
+}
+
+export const bankName = (bank) => sqlTitle(bank.sql) ?? bank.name

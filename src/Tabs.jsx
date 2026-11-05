@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { sqlTitle } from './banks.js'
 
 function EyeIcon({ open }) {
   return (
@@ -11,8 +12,17 @@ function EyeIcon({ open }) {
 }
 
 // Nome da aba; duplo clique vira um input. Enter/blur confirma, Esc cancela.
-function TabName({ name, onRename }) {
+// Com "-- TITLE: ..." na primeira linha do SQL, o nome vem de lá e não edita.
+function TabName({ name, title, onRename }) {
   const [editing, setEditing] = useState(null)
+
+  if (title) {
+    return (
+      <span className="tab-name" title="Nome definido pelo -- TITLE na primeira linha do SQL">
+        {title}
+      </span>
+    )
+  }
 
   if (editing === null) {
     return (
@@ -69,7 +79,7 @@ export default function Tabs({ banks, activeId, onSelect, onToggle, onRename, on
           >
             <EyeIcon open={b.visible} />
           </button>
-          <TabName name={b.name} onRename={(name) => onRename(b.id, name)} />
+          <TabName name={b.name} title={sqlTitle(b.sql)} onRename={(name) => onRename(b.id, name)} />
           {warningCounts[b.id] > 0 && (
             <span className="tab-warn" title={`${warningCounts[b.id]} aviso${warningCounts[b.id] === 1 ? '' : 's'}`}>
               {warningCounts[b.id]}

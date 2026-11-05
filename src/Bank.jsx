@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { bankName } from './banks.js'
 import {
   BANK_LABEL,
   CHAR,
@@ -319,7 +320,7 @@ export default function Bank({
             </path>
           )}
           <text x={box.x + (pinned ? 32 : 16)} y={box.y + BANK_LABEL / 2 + 5}>
-            {bank.name}
+            {bankName(bank)}
           </text>
           {schema.tables.length === 0 && (
             <text className="bank-empty" x={box.x + 16} y={box.y + BANK_LABEL + 32}>

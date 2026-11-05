@@ -5,7 +5,7 @@ import { TOUR, exampleList } from './exampleList.js'
 
 const dir = new URL('./examples/', import.meta.url)
 const SAMPLE = readFileSync(new URL(`${TOUR}.sql`, dir), 'utf8')
-import { nextName } from './banks.js'
+import { nextName, sqlTitle } from './banks.js'
 
 describe('tour', () => {
   const s = parseSQL(SAMPLE)
@@ -89,5 +89,11 @@ describe('exemplos em src/examples', () => {
       expect(s.warnings).toEqual([])
       expect(s.tables.length).toBeGreaterThan(0)
     })
+  }
+})
+
+test('todo exemplo começa com -- TITLE igual ao nome do arquivo', () => {
+  for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql'))) {
+    expect(sqlTitle(readFileSync(new URL(f, dir), 'utf8'))).toBe(f.replace(/\.sql$/, ''))
   }
 })

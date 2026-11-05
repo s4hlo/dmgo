@@ -304,11 +304,25 @@ export default function Bank({
   return (
     <g className="bank" transform={`translate(${offset.x} ${offset.y})`} onContextMenu={onContextMenu}>
       {framed && (
-        <g
-          className={`bank-frame${selected ? ' selected' : ''}${pinned ? ' pinned' : ''}`}
-          onPointerDown={(e) => onPointerDown(e, { bank: true })}
-        >
-          <rect x={box.x} y={box.y} width={box.width} height={box.height} rx={14} />
+        <g className={`bank-frame${selected ? ' selected' : ''}${pinned ? ' pinned' : ''}`}>
+          {/* Só a barra do topo move o banco; arrastar o corpo move o canvas. */}
+          <rect
+            className="bank-box"
+            x={box.x}
+            y={box.y}
+            width={box.width}
+            height={box.height}
+            rx={14}
+            onPointerDown={(e) => onPointerDown(e, null)}
+          />
+          <rect
+            className="bank-head"
+            x={box.x}
+            y={box.y}
+            width={box.width}
+            height={BANK_LABEL}
+            onPointerDown={(e) => onPointerDown(e, { bank: true })}
+          />
           <line x1={box.x} x2={box.x + box.width} y1={box.y + BANK_LABEL} y2={box.y + BANK_LABEL} />
           {pinned && (
             <path
@@ -335,13 +349,29 @@ export default function Bank({
           key={g.schema}
           className="group"
           style={{ '--group': schemaColor(schemas, g.schema) }}
-          onPointerDown={(e) => onPointerDown(e, { keys: g.members })}
           onContextMenu={(e) => {
             e.stopPropagation()
             onGroupContextMenu(e, g.schema)
           }}
         >
-          <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={10} />
+          {/* Só a faixa do título move o schema; arrastar o corpo move o canvas. */}
+          <rect
+            className="group-box"
+            x={g.x}
+            y={g.y}
+            width={g.width}
+            height={g.height}
+            rx={10}
+            onPointerDown={(e) => onPointerDown(e, null)}
+          />
+          <rect
+            className="group-head"
+            x={g.x}
+            y={g.y}
+            width={g.width}
+            height={GROUP_LABEL}
+            onPointerDown={(e) => onPointerDown(e, { keys: g.members })}
+          />
           <text x={g.x + 14} y={g.y + GROUP_LABEL / 2 + 9}>
             {g.schema}
           </text>

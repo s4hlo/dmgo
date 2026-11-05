@@ -82,13 +82,17 @@ header button.chip[aria-pressed='true'] {
   color: #fff;
 }
 
-.group rect {
+.group .group-box {
   fill: var(--group);
   fill-opacity: 0.07;
   stroke: var(--group);
   stroke-opacity: 0.6;
   stroke-width: 1.5;
   stroke-dasharray: 6 4;
+}
+
+.group .group-head {
+  fill: transparent;
   cursor: move;
 }
 
@@ -347,22 +351,26 @@ body.resizing {
   color: var(--muted);
 }
 
-.bank-frame rect {
+.bank-frame .bank-box {
   fill: var(--panel);
   fill-opacity: 0.45;
   stroke: var(--muted);
   stroke-opacity: 0.55;
   stroke-width: 1.5;
+}
+
+.bank-frame .bank-head {
+  fill: transparent;
   cursor: move;
 }
 
-.bank-frame.selected rect {
+.bank-frame.selected .bank-box {
   stroke: var(--accent);
   stroke-opacity: 1;
   stroke-width: 2;
 }
 
-.bank-frame.pinned rect {
+.bank-frame.pinned .bank-head {
   cursor: grab;
 }
 

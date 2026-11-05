@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { CHAR, DEFAULT_MAX, MAX_COLUMN_H, MODES, NN_CHIP, layoutGrid, layoutRelations, layoutTables, tableSize } from './layout.js'
+import { CHAR, DEFAULT_MAX, MAX_COLUMN_H, MODES, NN_CHIP, layoutBySchema, layoutGrid, layoutRelations, layoutTables, schemaOf, tableSize } from './layout.js'
 
 const tbl = (name, rows = 1) => ({
   name,
@@ -155,4 +155,31 @@ test('relações: FKs para fora do conjunto e com outra caixa são tratadas', ()
   const pos = layoutRelations(ts, [ref('posts', 'USERS'), ref('posts', 'nao_existe')])
   expect(pos.users.x).toBeLessThan(pos.posts.x)
   expect(Object.keys(pos).sort()).toEqual(['posts', 'users'])
+})
+
+// Caixa de cada schema (bloco null = sem schema) a partir das posições.
+const schemaBoxes = (ts, pos) => {
+  const m = new Map()
+  for (const b of boxes(ts, pos)) {
+    const s = schemaOf({ name: b.k })
+    const c = m.get(s) ?? { x: Infinity, y: Infinity, x2: -Infinity, y2: -Infinity }
+    m.set(s, { x: Math.min(c.x, b.x), y: Math.min(c.y, b.y), x2: Math.max(c.x2, b.x + b.width), y2: Math.max(c.y2, b.y + b.height) })
+  }
+  return [...m.values()].map((c) => ({ x: c.x, y: c.y, width: c.x2 - c.x, height: c.y2 - c.y }))
+}
+
+test('por schema: caixas dos schemas não se cruzam, sem schema é um bloco', () => {
+  const ts = [tbl('auth.users'), tbl('loja.pedido'), tbl('log'), tbl('auth.sessao'), tbl('loja.item'), tbl('config')]
+  const refs = [ref('auth.sessao', 'auth.users'), ref('loja.pedido', 'auth.users'), ref('loja.item', 'loja.pedido')]
+  const pos = layoutBySchema(ts, refs)
+  const bs = schemaBoxes(ts, pos)
+  expect(bs.length).toBe(3)
+  expect(overlaps(bs)).toBe(false)
+  expect(Math.min(...Object.values(pos).map((p) => p.x))).toBe(0)
+  expect(Math.min(...Object.values(pos).map((p) => p.y))).toBe(0)
+})
+
+test('por schema: schema referenciado fica à esquerda', () => {
+  const pos = layoutBySchema([tbl('loja.pedido'), tbl('auth.users')], [ref('loja.pedido', 'auth.users')])
+  expect(pos['auth.users'].x).toBeLessThan(pos['loja.pedido'].x)
 })

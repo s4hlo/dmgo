@@ -187,38 +187,66 @@ function layered(nodes, links, gapX = GAP_X) {
   return out
 }
 
-// Tabelas ligadas em camadas (layered) e as isoladas, sem FK com outra tabela
-// do conjunto, numa grade logo abaixo. Retorna { key: { x, y } } a partir de (0, 0).
-export function layoutRelations(tables, refs) {
-  const ids = new Set(tables.map((t) => key(t.name)))
-  const links = refs
-    .map((r) => [key(r.from.table), key(r.to.table)])
-    .filter(([a, b]) => a !== b && ids.has(a) && ids.has(b))
-  const linked = new Set(links.flat())
-  const connected = tables.filter((t) => linked.has(key(t.name)))
-  const isolated = tables.filter((t) => !linked.has(key(t.name)))
-
-  const out = {}
-  let bottom = 0
-  if (connected.length) {
-    const pos = layered(connected.map((t) => ({ id: key(t.name), ...tableSize(t) })), links)
-    for (const [k, p] of Object.entries(pos)) {
-      out[k] = { x: p.x, y: p.y }
-      bottom = Math.max(bottom, p.y + p.height)
-    }
-  }
-  const top = connected.length ? bottom + GAP_Y * 2 : 0
-  for (const [k, p] of Object.entries(layoutGrid(isolated, 'sql'))) out[k] = { x: p.x, y: top + p.y }
-  return out
-}
-
 // Modos de organizar: por relações (camadas), por schema e em grade (ordem
 // do SQL ou A–Z).
 export const MODES = ['relations', 'schema', 'grid-sql', 'grid-az']
 
-// Grade de ~√n colunas, preenchida linha a linha. Cada coluna tem a largura
-// da maior tabela dela e cada linha a altura da maior tabela da linha.
-// `order`: 'sql' (ordem recebida) ou 'az' (schema, sem schema primeiro, e nome).
+// Nós ({ id, width, height }) em grade de ~√n colunas, na ordem recebida,
+// preenchida linha a linha. Cada coluna tem a largura do maior nó dela e cada
+// linha a altura do maior nó da linha.
+function gridNodes(nodes) {
+  const cols = Math.ceil(Math.sqrt(nodes.length))
+  const colW = []
+  const rowH = []
+  nodes.forEach((n, i) => {
+    const c = i % cols
+    const r = Math.floor(i / cols)
+    colW[c] = Math.max(colW[c] ?? 0, n.width)
+    rowH[r] = Math.max(rowH[r] ?? 0, n.height)
+  })
+  const out = {}
+  nodes.forEach((n, i) => {
+    let x = 0
+    for (let j = 0; j < i % cols; j++) x += colW[j] + GAP_X / 2
+    let y = 0
+    for (let j = 0; j < Math.floor(i / cols); j++) y += rowH[j] + GAP_Y
+    out[n.id] = { x, y }
+  })
+  return out
+}
+
+// Nós ligados em camadas (layered) e os isolados, sem ligação com outro nó,
+// numa grade logo abaixo. Retorna { id: { x, y } } a partir de (0, 0).
+function relationsNodes(nodes, links, gapX = GAP_X) {
+  const ids = new Set(nodes.map((n) => n.id))
+  const inside = links.filter(([a, b]) => a !== b && ids.has(a) && ids.has(b))
+  const linked = new Set(inside.flat())
+  const connected = nodes.filter((n) => linked.has(n.id))
+  const isolated = nodes.filter((n) => !linked.has(n.id))
+
+  const out = {}
+  let bottom = 0
+  if (connected.length) {
+    for (const [id, p] of Object.entries(layered(connected, inside, gapX))) {
+      out[id] = { x: p.x, y: p.y }
+      bottom = Math.max(bottom, p.y + p.height)
+    }
+  }
+  const top = connected.length ? bottom + GAP_Y * 2 : 0
+  for (const [id, p] of Object.entries(gridNodes(isolated))) out[id] = { x: p.x, y: top + p.y }
+  return out
+}
+
+const tableNode = (t) => ({ id: key(t.name), ...tableSize(t) })
+const tableLinks = (refs) => refs.map((r) => [key(r.from.table), key(r.to.table)])
+
+// Por relações: tabelas ligadas em camadas e as isoladas em grade abaixo.
+export function layoutRelations(tables, refs) {
+  return relationsNodes(tables.map(tableNode), tableLinks(refs))
+}
+
+// Grade de tabelas. `order`: 'sql' (ordem recebida) ou 'az' (schema, sem
+// schema primeiro, e depois nome).
 export function layoutGrid(tables, order) {
   const list = [...tables]
   if (order === 'az') {
@@ -229,27 +257,64 @@ export function layoutGrid(tables, order) {
       return sa.localeCompare(sb) || na.localeCompare(nb)
     })
   }
-  const cols = Math.ceil(Math.sqrt(list.length))
-  const sizes = list.map(tableSize)
-  const colW = []
-  const rowH = []
-  sizes.forEach((s, i) => {
-    const c = i % cols
-    const r = Math.floor(i / cols)
-    colW[c] = Math.max(colW[c] ?? 0, s.width)
-    rowH[r] = Math.max(rowH[r] ?? 0, s.height)
-  })
+  return gridNodes(list.map(tableNode))
+}
+
+// Tabelas em blocos: `blockOf(t)` dá o id do bloco ou null (tabela solta).
+// Cada bloco é organizado por relações por dentro e vira um nó com folga para
+// a caixa de grupo (GROUP_PAD e GROUP_LABEL); blocos e tabelas soltas são
+// então organizados por relações entre si. Retorna { key: { x, y } }.
+function blockLayout(tables, refs, blockOf, gapX = GAP_X) {
+  const links = tableLinks(refs)
+  const nodeOf = new Map(tables.map((t) => [key(t.name), blockOf(t) ?? key(t.name)]))
+  const members = new Map()
+  for (const t of tables) {
+    const b = blockOf(t)
+    if (b !== null) (members.get(b) ?? members.set(b, []).get(b)).push(t)
+  }
+
+  const inner = {}
+  const blockNodes = []
+  for (const [b, ts] of members) {
+    const pos = layoutRelations(ts, refs)
+    let width = 0
+    let height = 0
+    for (const t of ts) {
+      const { width: w, height: h } = tableSize(t)
+      const p = pos[key(t.name)]
+      inner[key(t.name)] = p
+      width = Math.max(width, p.x + w)
+      height = Math.max(height, p.y + h)
+    }
+    blockNodes.push({ id: b, width: width + GROUP_PAD * 2, height: height + GROUP_PAD * 2 + GROUP_LABEL })
+  }
+
+  const outer = relationsNodes(
+    [...tables.filter((t) => blockOf(t) === null).map(tableNode), ...blockNodes],
+    links.map(([a, b]) => [nodeOf.get(a), nodeOf.get(b)]).filter(([a, b]) => a !== undefined && b !== undefined),
+    gapX,
+  )
+
   const out = {}
-  list.forEach((t, i) => {
-    const c = i % cols
-    const r = Math.floor(i / cols)
-    let x = 0
-    for (let j = 0; j < c; j++) x += colW[j] + GAP_X / 2
-    let y = 0
-    for (let j = 0; j < r; j++) y += rowH[j] + GAP_Y
-    out[key(t.name)] = { x, y }
-  })
+  for (const t of tables) {
+    const k = key(t.name)
+    const b = blockOf(t)
+    out[k] =
+      b === null
+        ? outer[k]
+        : { x: outer[b].x + GROUP_PAD + inner[k].x, y: outer[b].y + GROUP_PAD + GROUP_LABEL + inner[k].y }
+  }
   return out
+}
+
+// Por schema: cada schema (e as tabelas sem schema) é um bloco.
+export function layoutBySchema(tables, refs) {
+  const pos = blockLayout(tables, refs, (t) => `s:${schemaOf(t) ?? ''}`, GAP_X * 1.5)
+  const xs = Object.values(pos).map((p) => p.x)
+  const ys = Object.values(pos).map((p) => p.y)
+  const dx = xs.length ? Math.min(...xs) : 0
+  const dy = ys.length ? Math.min(...ys) : 0
+  return Object.fromEntries(Object.entries(pos).map(([k, p]) => [k, { x: p.x - dx, y: p.y - dy }]))
 }
 
 // Posições de `tables` (a partir de 0,0) no modo pedido; só contam as FKs
@@ -259,80 +324,19 @@ export function layoutTables(tables, refs, mode) {
   const inside = refs.filter((r) => ids.has(key(r.from.table)) && ids.has(key(r.to.table)))
   if (mode === 'grid-sql') return layoutGrid(tables, 'sql')
   if (mode === 'grid-az') return layoutGrid(tables, 'az')
-  if (mode === 'relations') return layoutRelations(tables, inside)
-  const pos = layered(
-    tables.map((t) => ({ id: key(t.name), ...tableSize(t) })),
-    inside.map((r) => [key(r.from.table), key(r.to.table)]),
-  )
-  return Object.fromEntries(Object.entries(pos).map(([k, p]) => [k, { x: p.x, y: p.y }]))
+  if (mode === 'schema') return layoutBySchema(tables, inside)
+  return layoutRelations(tables, inside)
 }
 
 // Posição automática de cada tabela. Schemas em `grouped` são organizados
 // internamente e depois tratados como um único bloco no layout geral.
 export function autoLayout(tables, refs, grouped) {
-  const groupId = (t) => {
+  const blockOf = (t) => {
     const s = schemaOf(t)
     return s !== null && grouped.has(s) ? `g:${s}` : null
   }
-  const nodeOf = new Map(tables.map((t) => [key(t.name), groupId(t) ?? `t:${key(t.name)}`]))
-
-  // Layout interno de cada grupo.
-  const inner = new Map()
-  for (const t of tables) {
-    const g = groupId(t)
-    if (g) (inner.get(g) ?? inner.set(g, []).get(g)).push(t)
-  }
-  const groupNodes = []
-  const innerPos = {}
-  for (const [g, members] of inner) {
-    const ids = new Set(members.map((t) => key(t.name)))
-    const pos = layered(
-      members.map((t) => ({ id: key(t.name), ...tableSize(t) })),
-      refs
-        .map((r) => [key(r.from.table), key(r.to.table)])
-        .filter(([a, b]) => ids.has(a) && ids.has(b)),
-    )
-    let width = 0
-    let height = 0
-    for (const t of members) {
-      const { width: w, height: h } = tableSize(t)
-      const p = pos[key(t.name)]
-      innerPos[key(t.name)] = p
-      width = Math.max(width, p.x + w)
-      height = Math.max(height, p.y + h)
-    }
-    groupNodes.push({
-      id: g,
-      width: width + GROUP_PAD * 2,
-      height: height + GROUP_PAD * 2 + GROUP_LABEL,
-    })
-  }
-
-  // Layout geral: tabelas soltas + blocos de grupo.
-  const outer = layered(
-    [
-      ...tables
-        .filter((t) => !groupId(t))
-        .map((t) => ({ id: `t:${key(t.name)}`, ...tableSize(t) })),
-      ...groupNodes,
-    ],
-    refs.map((r) => [nodeOf.get(key(r.from.table)), nodeOf.get(key(r.to.table))]),
-  )
-
-  const out = {}
-  for (const t of tables) {
-    const k = key(t.name)
-    const g = groupId(t)
-    if (g) {
-      out[k] = {
-        x: MARGIN + outer[g].x + GROUP_PAD + innerPos[k].x,
-        y: MARGIN + outer[g].y + GROUP_PAD + GROUP_LABEL + innerPos[k].y,
-      }
-    } else {
-      out[k] = { x: MARGIN + outer[`t:${k}`].x, y: MARGIN + outer[`t:${k}`].y }
-    }
-  }
-  return out
+  const pos = blockLayout(tables, refs, blockOf)
+  return Object.fromEntries(Object.entries(pos).map(([k, p]) => [k, { x: MARGIN + p.x, y: MARGIN + p.y }]))
 }
 
 // Caixa de cada grupo: envolve as tabelas do schema na posição atual.

@@ -198,6 +198,48 @@ function CollapseToggle({ x, y, collapsed, onToggle }) {
 }
 
 
+// Moldura de um banco no canvas: caixa, barra do topo com o nome (arrastar a
+// barra move o banco) e o alfinete quando fixado. `empty`: texto no lugar do
+// conteúdo, ou null. Usada pelos bancos SQL e pelos fluxogramas.
+export function BankFrame({ bank, box, selected, pinned, empty, onPointerDown }) {
+  return (
+    <g className={`bank-frame${selected ? ' selected' : ''}${pinned ? ' pinned' : ''}`}>
+      {/* Só a barra do topo move o banco; arrastar o corpo move o canvas. */}
+      <rect
+        className="bank-box"
+        x={box.x}
+        y={box.y}
+        width={box.width}
+        height={box.height}
+        rx={14}
+        onPointerDown={(e) => onPointerDown(e, null)}
+      />
+      <rect
+        className="bank-head"
+        x={box.x}
+        y={box.y}
+        width={box.width}
+        height={BANK_LABEL}
+        onPointerDown={(e) => onPointerDown(e, { bank: true })}
+      />
+      <line x1={box.x} x2={box.x + box.width} y1={box.y + BANK_LABEL} y2={box.y + BANK_LABEL} />
+      {pinned && (
+        <path className="bank-pin" transform={`translate(${box.x + 12} ${box.y + BANK_LABEL / 2 - 8})`} d={PIN_PATH}>
+          <title>Banco fixado</title>
+        </path>
+      )}
+      <text x={box.x + (pinned ? 32 : 16)} y={box.y + BANK_LABEL / 2 + 5}>
+        {bankName(bank)}
+      </text>
+      {empty && (
+        <text className="bank-empty" x={box.x + 16} y={box.y + BANK_LABEL + 32}>
+          {empty}
+        </text>
+      )}
+    </g>
+  )
+}
+
 // Um banco no canvas: moldura com o nome, grupos de schema, conexões e tabelas.
 // `view` vem de bankLayout() mais o `offset` do banco; tudo aqui dentro é
 // desenhado em coordenadas relativas ao banco.
@@ -304,44 +346,14 @@ export default function Bank({
   return (
     <g className="bank" transform={`translate(${offset.x} ${offset.y})`} onContextMenu={onContextMenu}>
       {framed && (
-        <g className={`bank-frame${selected ? ' selected' : ''}${pinned ? ' pinned' : ''}`}>
-          {/* Só a barra do topo move o banco; arrastar o corpo move o canvas. */}
-          <rect
-            className="bank-box"
-            x={box.x}
-            y={box.y}
-            width={box.width}
-            height={box.height}
-            rx={14}
-            onPointerDown={(e) => onPointerDown(e, null)}
-          />
-          <rect
-            className="bank-head"
-            x={box.x}
-            y={box.y}
-            width={box.width}
-            height={BANK_LABEL}
-            onPointerDown={(e) => onPointerDown(e, { bank: true })}
-          />
-          <line x1={box.x} x2={box.x + box.width} y1={box.y + BANK_LABEL} y2={box.y + BANK_LABEL} />
-          {pinned && (
-            <path
-              className="bank-pin"
-              transform={`translate(${box.x + 12} ${box.y + BANK_LABEL / 2 - 8})`}
-              d={PIN_PATH}
-            >
-              <title>Banco fixado</title>
-            </path>
-          )}
-          <text x={box.x + (pinned ? 32 : 16)} y={box.y + BANK_LABEL / 2 + 5}>
-            {bankName(bank)}
-          </text>
-          {schema.tables.length === 0 && (
-            <text className="bank-empty" x={box.x + 16} y={box.y + BANK_LABEL + 32}>
-              Sem tabelas
-            </text>
-          )}
-        </g>
+        <BankFrame
+          bank={bank}
+          box={box}
+          selected={selected}
+          pinned={pinned}
+          empty={schema.tables.length === 0 ? 'Sem tabelas' : null}
+          onPointerDown={onPointerDown}
+        />
       )}
 
       {groups.map((g) => (

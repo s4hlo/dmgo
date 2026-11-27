@@ -19,6 +19,38 @@ const TYPES = new Set(
 const TOKEN =
   /(--[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|('(?:[^']|'')*'?)|("[^"]*"?|`[^`]*`?|\[[^\]\n]*\]?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][\w$]*)/g
 
+// Fluxograma Mermaid: comentário %%, string, seta (com |rótulo|), palavra-chave.
+const FLOW_TOKEN =
+  /(%%[^\n]*)|("[^"\n]*"?)|((?:[<ox]?(?:-{2,}|={2,}|-\.+-|~{3,})[>ox]?)(?:\|[^|\n]*\|)?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][\w-]*)/g
+const FLOW_KEYWORDS = new Set(
+  `flowchart graph subgraph end direction classDef class style linkStyle click TD TB BT LR RL
+  stateDiagram stateDiagram-v2 state as note left right of hide`.split(/\s+/),
+)
+
+function highlightFlow(text) {
+  const out = []
+  let last = 0
+  for (const m of text.matchAll(FLOW_TOKEN)) {
+    if (m.index > last) out.push(text.slice(last, m.index))
+    const [tok, comment, string, link, number, word] = m
+    const cls = comment
+      ? 'comment'
+      : string
+        ? 'string'
+        : link
+          ? 'type'
+          : number
+            ? 'number'
+            : word && FLOW_KEYWORDS.has(word)
+              ? 'keyword'
+              : null
+    out.push(cls ? <span key={m.index} className={`tok-${cls}`}>{tok}</span> : tok)
+    last = m.index + tok.length
+  }
+  out.push(text.slice(last))
+  return out
+}
+
 function highlight(sql) {
   const out = []
   let last = 0
@@ -45,11 +77,12 @@ function highlight(sql) {
 // `ref` expõe reveal(start, end): foca, seleciona o trecho e rola até ele;
 // focus() e isFocused() para o atalho que alterna entre editor e canvas.
 // `onCaret(pos)`: posição do cursor ao clicar, selecionar ou digitar.
-export default function Editor({ value, onChange, onKeyDown, onCaret, ref }) {
+// `flow`: o texto é um fluxograma Mermaid (muda só o realce).
+export default function Editor({ value, flow = false, onChange, onKeyDown, onCaret, ref }) {
   const preRef = useRef(null)
   const areaRef = useRef(null)
   const gutterRef = useRef(null)
-  const tokens = useMemo(() => highlight(value), [value])
+  const tokens = useMemo(() => (flow ? highlightFlow(value) : highlight(value)), [value, flow])
   // Sem quebra automática (white-space: pre): uma linha do texto = uma na tela.
   const lineCount = useMemo(() => value.split('\n').length, [value])
   const numbers = useMemo(
@@ -99,7 +132,7 @@ export default function Editor({ value, onChange, onKeyDown, onCaret, ref }) {
         onSelect={(e) => onCaret?.(e.target.selectionStart)}
         onScroll={syncScroll}
         spellCheck={false}
-        aria-label="Editor SQL"
+        aria-label={flow ? 'Editor do fluxograma' : 'Editor SQL'}
       />
     </div>
   )

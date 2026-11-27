@@ -8,7 +8,7 @@ export function tableAt(tables, pos) {
   return t ? key(t.name) : null
 }
 
-// Tabelas dos bancos visíveis cujo nome contém `query` (sem diferenciar
+// Tabelas (e nós de fluxograma) dos bancos visíveis cujo nome contém `query` (sem diferenciar
 // maiúsculas). `views` vem do Diagram ({ bank, offset, layout }); o resultado
 // tem coordenadas do mundo, em ordem de banco, depois y, depois x.
 export function searchTables(views, query) {
@@ -16,7 +16,8 @@ export function searchTables(views, query) {
   if (!q) return []
   return views.flatMap((v) =>
     [...v.layout.entries()]
-      .filter(([, l]) => l.table.name.toLowerCase().includes(q))
+      // Tabela pelo nome; nó de fluxograma pelo rótulo ou pelo id.
+      .filter(([k, l]) => (l.table ? l.table.name : `${l.node.label} ${k}`).toLowerCase().includes(q))
       .map(([k, l]) => ({
         bankId: v.bank.id,
         table: k,

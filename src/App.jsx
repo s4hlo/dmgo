@@ -8,9 +8,11 @@ import ShareMenu from './ShareMenu.jsx'
 import ExamplesMenu from './ExamplesMenu.jsx'
 import ShortcutsHelp from './ShortcutsHelp.jsx'
 import { EXAMPLES, TOUR_SQL } from './examples.js'
-import { bankName, nextName, withSql } from './banks.js'
+import { bankName, hasContent, nextName, withSql } from './banks.js'
 import { bankLayout, organize, pinnedArea, schemaColor, schemaOf } from './layout.js'
 import { parseSQL } from './parser.js'
+import { mermaidKind, nodeAt, parseFlow } from './flowParser.js'
+import { parseState } from './stateParser.js'
 import { tableAt } from './navigate.js'
 import { decodeBanks, encodeBanks, shareUrl } from './share.js'
 import { createHistory, push, redo, replace, undo } from './history.js'
@@ -70,11 +72,14 @@ function initialBanks() {
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 // Cache do parse por texto: mover tabelas não reparseia nenhum banco.
+// Texto que começa com `flowchart`/`graph` é fluxograma Mermaid, com
+// `stateDiagram` é diagrama de estados (desenhado como fluxograma); o resto é SQL.
+const PARSERS = { flowchart: parseFlow, state: parseState }
 const parsed = new Map()
 function parse(sql) {
   let schema = parsed.get(sql)
   if (!schema) {
-    schema = parseSQL(sql)
+    schema = (PARSERS[mermaidKind(sql)] ?? parseSQL)(sql)
     parsed.set(sql, schema)
     if (parsed.size > 50) parsed.delete(parsed.keys().next().value)
   }
@@ -105,13 +110,16 @@ export default function App() {
 
   const active = banks.find((b) => b.id === activeId) ?? banks[0]
   const schema = parse(active.sql)
+  const flow = schema.kind === 'flow'
   const schemas = useMemo(
-    () => [...new Set(schema.tables.map(schemaOf).filter((s) => s !== null))],
+    () => (schema.kind === 'flow' ? [] : [...new Set(schema.tables.map(schemaOf).filter((s) => s !== null))]),
     [schema],
   )
   const grouped = new Set(active.groups)
-  const viewCount = schema.tables.filter((t) => t.view).length
-  const tableCount = schema.tables.length - viewCount
+  const viewCount = flow ? 0 : schema.tables.filter((t) => t.view).length
+  const tableCount = flow ? 0 : schema.tables.length - viewCount
+  // Item do texto (tabela ou nó) que contém a posição `pos`, ou null.
+  const itemAt = (s, pos) => (s.kind === 'flow' ? nodeAt(s.nodes, pos) : tableAt(s.tables, pos))
 
   const warningCounts = Object.fromEntries(banks.map((b) => [b.id, parse(b.sql).warnings.length]))
 
@@ -130,12 +138,13 @@ export default function App() {
 
   const focus =
     caret && caret.bankId === active.id
-      ? { bankId: active.id, table: tableAt(schema.tables, caret.pos) }
+      ? { bankId: active.id, table: itemAt(schema, caret.pos) }
       : null
 
   const openTable = (bankId, tableKey) => {
     const bank = banks.find((b) => b.id === bankId)
-    const t = bank && parse(bank.sql).tables.find((t) => t.name.toLowerCase() === tableKey)
+    const s = bank && parse(bank.sql)
+    const t = s && (s.kind === 'flow' ? s.nodes.find((n) => n.id === tableKey) : s.tables.find((t) => t.name.toLowerCase() === tableKey))
     if (!t) return
     pendingReveal.current = { bankId, start: t.start, end: t.end }
     setActiveId(bankId)
@@ -221,7 +230,9 @@ export default function App() {
       setBanks((bs) =>
         bs.map((b) => {
           if (b.id !== id) return b
-          const keys = parse(b.sql).tables.map((t) => t.name.toLowerCase())
+          const s = parse(b.sql)
+          if (s.kind === 'flow') return b
+          const keys = s.tables.map((t) => t.name.toLowerCase())
           const all = keys.length > 0 && keys.every((k) => b.collapsed?.includes(k))
           return { ...b, collapsed: all ? [] : keys }
         }),
@@ -310,7 +321,9 @@ export default function App() {
           const hit = target.kind === 'canvas' ? b.visible : b.id === target.bankId
           if (!hit) return b
           const s = parse(b.sql)
-          if (s.tables.length === 0) return b
+          if (!hasContent(s)) return b
+          // Fluxograma: organizar é voltar para o layout automático (dagre).
+          if (s.kind === 'flow') return target.kind === 'schema' ? b : { ...b, positions: {} }
           const { layout } = bankLayout(s, b.groups, b.positions, b.collapsed ?? [], b.layoutMode)
           const keys = [...layout.keys()].filter(
             (k) => target.kind !== 'schema' || schemaOf(layout.get(k).table) === target.schema,
@@ -343,13 +356,13 @@ export default function App() {
     const { selectionStart: s, selectionEnd: end } = el
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
       e.preventDefault()
-      const t = tableAt(schema.tables, s)
+      const t = itemAt(schema, s)
       if (t) canvasRef.current?.centerTable(active.id, t)
       return
     }
     let out
     if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) out = indent(active.sql, s, end, e.shiftKey)
-    else if (e.key === '/' && (e.ctrlKey || e.metaKey) && !e.altKey) out = toggleComment(active.sql, s, end)
+    else if (e.key === '/' && (e.ctrlKey || e.metaKey) && !e.altKey) out = toggleComment(active.sql, s, end, flow ? '%%' : '--')
     else return
     e.preventDefault()
     if (out.text !== active.sql) updateActive((b) => withSql(b, out.text), `sql:${active.id}`)
@@ -375,9 +388,27 @@ export default function App() {
         </button>
         <h1>dmgo</h1>
         <span className="stats">
-          {bankName(active)}: {plural(tableCount, 'tabela', 'tabelas')} ·{' '}
-          {viewCount > 0 && <>{plural(viewCount, 'view', 'views')} · </>}
-          {plural(schema.refs.length, 'relação', 'relações')}
+          {bankName(active)}:{' '}
+          {flow ? (
+            <>
+              {schema.diagram === 'state' ? (
+                <>
+                  {plural(schema.nodes.filter((n) => n.label).length, 'estado', 'estados')} ·{' '}
+                  {plural(schema.edges.length, 'transição', 'transições')}
+                </>
+              ) : (
+                <>
+                  {plural(schema.nodes.length, 'nó', 'nós')} · {plural(schema.edges.length, 'ligação', 'ligações')}
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              {plural(tableCount, 'tabela', 'tabelas')} ·{' '}
+              {viewCount > 0 && <>{plural(viewCount, 'view', 'views')} · </>}
+              {plural(schema.refs.length, 'relação', 'relações')}
+            </>
+          )}
         </span>
         {schemas.length > 0 && (
           <div className="groups" role="group" aria-label="Agrupar por schema">
@@ -399,7 +430,7 @@ export default function App() {
         <ShareMenu
           label={shareLabel}
           canShare={visible.length > 0}
-          canExport={visible.some((b) => b.schema.tables.length > 0)}
+          canExport={visible.some((b) => hasContent(b.schema))}
           onShare={share}
           onExport={(format) => canvasRef.current?.exportAs(format)}
         />
@@ -420,6 +451,7 @@ export default function App() {
             <Editor
               key={active.id}
               value={active.sql}
+              flow={flow}
               onChange={(e) => updateActive((b) => withSql(b, e.target.value), `sql:${active.id}`)}
               onKeyDown={onKeyDown}
               onCaret={(pos) => setCaret({ bankId: active.id, pos })}

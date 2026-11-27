@@ -5,7 +5,7 @@ export const ROW = 26
 export const CHAR = 7.8 // largura aproximada de um caractere em 13px monospace
 export const GAP_X = 120
 export const GAP_Y = 48
-const MARGIN = 40
+export const MARGIN = 40
 
 // Espaço interno da área de um grupo e altura do rótulo com o nome do schema.
 export const GROUP_PAD = 20
@@ -431,23 +431,23 @@ export function bankLayout(schema, groupList, positions, collapsed = [], mode = 
   }
   const groups = groupBoxes(layout, grouped)
 
-  const items = [...layout.values(), ...groups]
-  let box
-  if (items.length === 0) {
-    box = { x: 0, y: 0, ...EMPTY_BANK }
-  } else {
-    const x1 = Math.min(...items.map((l) => l.x))
-    const y1 = Math.min(...items.map((l) => l.y))
-    const x2 = Math.max(...items.map((l) => l.x + l.width))
-    const y2 = Math.max(...items.map((l) => l.y + l.height))
-    box = {
-      x: x1 - BANK_PAD,
-      y: y1 - BANK_PAD - BANK_LABEL,
-      width: x2 - x1 + BANK_PAD * 2,
-      height: y2 - y1 + BANK_PAD * 2 + BANK_LABEL,
-    }
-  }
+  const box = frameBox([...layout.values(), ...groups])
   return { schemas, grouped, layout, groups, box }
+}
+
+// Moldura de um banco em volta dos retângulos `items` ({ x, y, width, height }).
+export function frameBox(items) {
+  if (items.length === 0) return { x: 0, y: 0, ...EMPTY_BANK }
+  const x1 = Math.min(...items.map((l) => l.x))
+  const y1 = Math.min(...items.map((l) => l.y))
+  const x2 = Math.max(...items.map((l) => l.x + l.width))
+  const y2 = Math.max(...items.map((l) => l.y + l.height))
+  return {
+    x: x1 - BANK_PAD,
+    y: y1 - BANK_PAD - BANK_LABEL,
+    width: x2 - x1 + BANK_PAD * 2,
+    height: y2 - y1 + BANK_PAD * 2 + BANK_LABEL,
+  }
 }
 
 // Área útil de um banco fixado (moldura menos margens e rótulo); null se não fixado.

@@ -111,15 +111,16 @@ export function indent(text, start, end, outdent = false) {
   return mapLines(text, start, end, (l) => (l.trim() ? INDENT + l : l))
 }
 
-// Ctrl+/: se todas as linhas não vazias já são comentário "--", tira o
-// comentário; senão comenta todas, na menor indentação do bloco.
-export function toggleComment(text, start, end) {
+// Ctrl+/: se todas as linhas não vazias já são comentário (`marker`: "--" no
+// SQL, "%%" no fluxograma), tira o comentário; senão comenta todas, na menor
+// indentação do bloco.
+export function toggleComment(text, start, end, marker = '--') {
   const { from, to } = lineBlock(text, start, end)
   const filled = text.slice(from, to).split('\n').filter((l) => l.trim())
   if (filled.length === 0) return { text, start, end }
-  if (filled.every((l) => /^\s*--/.test(l))) {
-    return mapLines(text, start, end, (l) => l.replace(/^(\s*)-- ?/, '$1'))
+  if (filled.every((l) => l.trimStart().startsWith(marker))) {
+    return mapLines(text, start, end, (l) => l.replace(new RegExp(`^(\\s*)${marker} ?`), '$1'))
   }
   const pad = Math.min(...filled.map((l) => /^\s*/.exec(l)[0].length))
-  return mapLines(text, start, end, (l) => (l.trim() ? `${l.slice(0, pad)}-- ${l.slice(pad)}` : l))
+  return mapLines(text, start, end, (l) => (l.trim() ? `${l.slice(0, pad)}${marker} ${l.slice(pad)}` : l))
 }

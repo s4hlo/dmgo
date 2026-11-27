@@ -1,0 +1,26 @@
+%% TITLE: Fluxo de pedido
+flowchart TD
+  %% Fluxograma Mermaid: o dmgo desenha flowchart/graph além de SQL.
+  inicio([Cliente abre o carrinho]) --> login{Está logado?}
+  login -- não --> entrar[Tela de login]
+  entrar --> login
+  login -- sim --> endereco[/Informa o endereço/]
+
+  subgraph pagamento [Pagamento]
+    direction LR
+    metodo{Forma de pagamento} -->|cartão| cartao[[Gateway de cartão]]
+    metodo -->|pix| pix[Gera QR Code]
+    cartao --> aprovado{Aprovado?}
+    pix -.->|webhook| aprovado
+  end
+
+  endereco --> metodo
+  aprovado -- não --> metodo
+  aprovado == sim ==> pedido[(Grava o pedido)]
+  pedido --> email>E-mail de confirmação]
+  pedido --> estoque{{Reserva o estoque}}
+  estoque --o fim((Fim))
+  email --> fim
+
+  classDef destaque stroke-width:2px
+  class pedido destaque

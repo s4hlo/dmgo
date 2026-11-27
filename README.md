@@ -4,6 +4,9 @@ Diagrama entidade-relacionamento a partir de DDL SQL. Você escreve (ou cola) os
 `CREATE TABLE` no editor e o diagrama se atualiza enquanto você digita. Dá para
 ter vários bancos em abas e ver mais de um ao mesmo tempo no canvas.
 
+Uma aba também pode ser um **fluxograma Mermaid** (`flowchart` / `graph`): ele
+aparece no mesmo canvas, ao lado dos bancos.
+
 Tudo roda no navegador: o SQL, as posições e as abas ficam no `localStorage`.
 Nada é enviado para servidor nenhum.
 
@@ -40,11 +43,41 @@ Referências para tabelas ou colunas que não existem, tabelas duplicadas e
 `CREATE TABLE` que não deu para ler aparecem como **avisos** abaixo do editor;
 clicar no aviso seleciona o trecho.
 
+## Fluxogramas (Mermaid)
+
+Uma aba cujo texto começa com `flowchart` ou `graph` (sem contar comentários
+`%%` e o frontmatter `---`) vira fluxograma. O nome vem de `%% TITLE: Nome` na
+primeira linha ou do `title:` do frontmatter. O layout é do
+[dagre](https://github.com/dagrejs/dagre), na direção do `flowchart`
+(`TD`/`TB`, `LR`, `BT`, `RL`).
+
+- Formas: `[ ]`, `( )`, `([ ])`, `[[ ]]`, `[( )]`, `(( ))`, `((( )))`, `{ }`,
+  `{{ }}`, `[/ /]`, `[\ \]`, `[/ \]`, `[\ /]`, `>]` e o novo
+  `A@{ shape: ..., label: "..." }`. Rótulo entre aspas e `<br>` funcionam.
+- Setas: `-->`, `---`, `-.->`, `-.-`, `==>`, `--o`, `--x`, `<-->`, `~~~`
+  (invisível), com rótulo `-->|texto|` ou `-- texto -->`; cadeias
+  `A --> B --> C` e `A & B --> C`.
+- `subgraph id [Título] ... end`, inclusive aninhado (o `direction` de dentro é
+  ignorado). Seta ligada a um subgraph inteiro vira aviso e não é desenhada.
+- `classDef`, `class`, `style`, `linkStyle`, `click` e `:::classe` são
+  ignorados sem aviso.
+
+Diagramas de estados (`stateDiagram` / `stateDiagram-v2`) também funcionam e
+são desenhados do mesmo jeito: `A --> B : texto`, `Id : descrição`,
+`state "Descrição" as Id`, `[*]` (início e fim, um par por nível), estados
+compostos `state X { ... }` (setas para `X` entram pelo início dele),
+`<<choice>>` e `<<fork>>`/`<<join>>`. Notas, `--` (concorrência) e estilos são
+ignorados. Um `graph` solto na linha antes do `stateDiagram` é aceito.
+
+Arrastar um nó grava a posição dele, e as setas dele passam a ser curvas
+simples. "Layout automático" (botão direito) volta tudo para o dagre. Ctrl+/
+comenta com `%%`.
+
 ## Usando
 
 - **Abas**: `+` cria um banco, o olho mostra/esconde no canvas, duplo clique
   renomeia, `×` fecha.
-- **Exemplos**: abre numa aba nova um dos `.sql` de `src/examples/`. O
+- **Exemplos**: abre numa aba nova um dos `.sql` (ou `.mmd`, Mermaid) de `src/examples/`. O
   "Tour do dmgo" (também o SQL de quem abre o app pela primeira vez) mostra
   tudo que o dmgo entende (schemas, ENUM, view, índices, 1:1, N:M,
   autorreferência, comentários...). Para adicionar um exemplo, solte o arquivo

@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { parseSQL } from './parser.js'
+import { mermaidKind, parseFlow } from './flowParser.js'
+import { parseState } from './stateParser.js'
 import { readdirSync, readFileSync } from 'node:fs'
 import { TOUR, exampleList } from './exampleList.js'
 
@@ -83,6 +85,17 @@ describe('exemplos em src/examples', () => {
     ])
   })
 
+  for (const file of readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.mmd'))) {
+    test(`${file} é um diagrama Mermaid lido sem nenhum aviso e tem nós`, () => {
+      const text = readFileSync(new URL(file, dir), 'utf8')
+      const kind = mermaidKind(text)
+      expect(kind).not.toBeNull()
+      const s = (kind === 'state' ? parseState : parseFlow)(text)
+      expect(s.warnings).toEqual([])
+      expect(s.nodes.length).toBeGreaterThan(0)
+    })
+  }
+
   for (const file of readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.sql'))) {
     test(`${file} é lido sem nenhum aviso e tem tabelas`, () => {
       const s = parseSQL(readFileSync(new URL(file, dir), 'utf8'))
@@ -92,8 +105,8 @@ describe('exemplos em src/examples', () => {
   }
 })
 
-test('todo exemplo começa com -- TITLE igual ao nome do arquivo', () => {
-  for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql'))) {
-    expect(sqlTitle(readFileSync(new URL(f, dir), 'utf8'))).toBe(f.replace(/\.sql$/, ''))
+test('todo exemplo começa com TITLE igual ao nome do arquivo', () => {
+  for (const f of readdirSync(dir).filter((f) => /\.(sql|mmd)$/.test(f))) {
+    expect(sqlTitle(readFileSync(new URL(f, dir), 'utf8'))).toBe(f.replace(/\.(sql|mmd)$/, ''))
   }
 })

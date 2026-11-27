@@ -111,3 +111,9 @@ describe('toggleComment', () => {
     expect(toggleComment('  ', 1, 1)).toEqual({ text: '  ', start: 1, end: 1 })
   })
 })
+
+test('Ctrl+/ no fluxograma usa %%', () => {
+  const on = toggleComment('A --> B\nB --> C', 0, 10, '%%')
+  expect(on.text).toBe('%% A --> B\n%% B --> C')
+  expect(toggleComment(on.text, 0, on.text.length, '%%').text).toBe('A --> B\nB --> C')
+})

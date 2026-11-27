@@ -1,0 +1,32 @@
+%% TITLE: Ciclo de uma issue
+stateDiagram-v2
+    %% Diagrama de estados Mermaid: [*] é o início, "Id: texto" dá o rótulo.
+    direction LR
+
+    [*] --> Aberta
+
+    Aberta --> Desenvolvimento: Começar
+    Aberta --> Bloqueada: Bloquear
+    Aberta --> Fechada: Fechar
+
+    state Desenvolvimento {
+        [*] --> EmDev
+        EmDev --> Revisao: Abrir PR
+        Revisao --> EmDev: Pedir mudanças
+        Revisao --> [*]: Aprovar
+    }
+
+    Bloqueada --> Aberta: Desbloquear
+    Desenvolvimento --> Pronta
+    state deploy <<choice>>
+    Pronta --> deploy
+    deploy --> Resolvida: Deploy ok
+    deploy --> Desenvolvimento: Deploy falhou
+    Resolvida --> Reaberta: Reabrir
+    Fechada --> Reaberta: Reabrir
+    Reaberta --> Desenvolvimento: Começar
+    Resolvida --> [*]
+
+    EmDev: Em desenvolvimento
+    Revisao: Em revisão
+    Pronta: Pronta para deploy

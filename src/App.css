@@ -1194,3 +1194,114 @@ header button.share-button:disabled {
   font-size: 12px;
   color: var(--muted);
 }
+
+/* Fluxogramas (Mermaid). */
+.flow-node {
+  cursor: move;
+  font: 13px var(--mono);
+}
+
+.flow-node .flow-shape {
+  fill: var(--panel);
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+
+.flow-node .flow-line {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+
+.flow-node .flow-solid {
+  fill: var(--text);
+  stroke: var(--text);
+  stroke-width: 1;
+}
+
+.flow-node.active .flow-solid,
+.flow-node.focused .flow-solid {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+.flow-node text {
+  fill: var(--text);
+  pointer-events: none;
+}
+
+.flow-node.active .flow-shape,
+.flow-node.active .flow-line {
+  stroke: var(--accent);
+}
+
+.flow-node.focused .flow-shape {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.flow-node.found .flow-shape {
+  stroke: var(--pk);
+  stroke-width: 2.5;
+}
+
+.flow-edge.dotted .flow-stroke {
+  stroke-dasharray: 4 4;
+}
+
+.flow-edge.thick .flow-stroke {
+  stroke-width: 3;
+}
+
+.flow-edge.thick.active .flow-stroke {
+  stroke-width: 3.5;
+}
+
+.flow-edge path.flow-head {
+  fill: var(--edge);
+  stroke: var(--edge);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.flow-head-circle {
+  fill: var(--bg);
+  stroke: var(--edge);
+  stroke-width: 1.5;
+}
+
+.flow-edge path.flow-head-cross {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 1.75;
+}
+
+.flow-edge.active path.flow-head {
+  fill: var(--accent);
+  stroke: var(--accent);
+  stroke-width: 1;
+}
+
+.edge.active .flow-head-circle,
+.edge.active .flow-head-cross {
+  stroke: var(--accent);
+}
+
+.flow-edge-label rect {
+  fill: var(--panel);
+  stroke: var(--edge);
+  stroke-width: 1;
+}
+
+.flow-edge-label text {
+  fill: var(--muted);
+  font: 600 11px var(--mono);
+}
+
+.flow-edge-label.active rect {
+  stroke: var(--accent);
+}
+
+.flow-edge-label.active text {
+  fill: var(--accent);
+}

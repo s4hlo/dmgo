@@ -23,3 +23,8 @@ test('sem TITLE na primeira linha o nome é o da aba', () => {
   expect(sqlTitle('-- TITLE:   ')).toBeNull()
   expect(bankName({ name: 'Banco 1', sql: '' })).toBe('Banco 1')
 })
+
+test('fluxograma: %% TITLE ou title do frontmatter', () => {
+  expect(sqlTitle('%% TITLE: Fluxo\nflowchart TD')).toBe('Fluxo')
+  expect(sqlTitle('---\ntitle: Pedido\n---\nflowchart TD')).toBe('Pedido')
+})

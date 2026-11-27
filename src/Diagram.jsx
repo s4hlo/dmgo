@@ -1,6 +1,9 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import Bank from './Bank.jsx'
+import FlowBank from './FlowBank.jsx'
+import { flowBankLayout } from './flowLayout.js'
+import { hasContent } from './banks.js'
 import Minimap from './Minimap.jsx'
 import { BANK_GAP, BANK_LABEL, BANK_PAD, GROUP_LABEL, GROUP_PAD, MODES, bankLayout, schemaOf, worldBox } from './layout.js'
 import { searchTables } from './navigate.js'
@@ -147,7 +150,12 @@ export default function Diagram({
   // mais à direita; o App grava essa posição via onPlace.
   const views = useMemo(() => {
     const out = banks.map((bank) => {
-      const v = { bank, ...bankLayout(bank.schema, bank.groups, bank.positions, exporting ? [] : bank.collapsed, bank.layoutMode) }
+      const v = {
+        bank,
+        ...(bank.schema.kind === 'flow'
+          ? flowBankLayout(bank.schema, bank.positions)
+          : bankLayout(bank.schema, bank.groups, bank.positions, exporting ? [] : bank.collapsed, bank.layoutMode)),
+      }
       // Banco fixado: a moldura não muda. Na exportação, cresce se preciso para nada ficar cortado.
       if (bank.pinned) v.box = exporting ? unionBox(bank.pinned, v.box) : bank.pinned
       return v
@@ -273,7 +281,8 @@ export default function Diagram({
     const now = e.timeStamp
     if (prev && prev.bankId === d.bankId && prev.table === d.table && now - prev.at < DOUBLE_MS) {
       lastClick.current = null
-      onToggleCollapse(d.bankId, d.table)
+      // Recolher só existe para tabelas.
+      if (views.find((v) => v.bank.id === d.bankId)?.bank.schema.kind !== 'flow') onToggleCollapse(d.bankId, d.table)
       return
     }
     lastClick.current = { bankId: d.bankId, table: d.table, at: now }
@@ -316,7 +325,8 @@ export default function Diagram({
   }, [menu])
 
   const menuView = menu?.target.bankId ? views.find((v) => v.bank.id === menu.target.bankId) : null
-  const menuKeys = menuView ? menuView.bank.schema.tables.map((t) => t.name.toLowerCase()) : []
+  const menuFlow = menuView?.bank.schema.kind === 'flow'
+  const menuKeys = menuView && !menuFlow ? menuView.bank.schema.tables.map((t) => t.name.toLowerCase()) : []
   const menuAllCollapsed = menuKeys.length > 0 && menuKeys.every((k) => menuView.bank.collapsed?.includes(k))
   // Seção "Organizar": título, se o alvo tem tabelas e o modo marcado (✓).
   const organizeMenu = (() => {
@@ -326,11 +336,12 @@ export default function Diagram({
       const modes = new Set(views.map((v) => v.bank.layoutMode ?? 'relations'))
       return {
         title: 'Organizar todos os bancos',
-        enabled: views.some((v) => v.bank.schema.tables.length > 0),
+        enabled: views.some((v) => hasContent(v.bank.schema)),
         current: modes.size === 1 ? [...modes][0] : null,
       }
     }
     if (!menuView) return null
+    if (menuFlow) return { title: 'Organizar fluxograma', enabled: hasContent(menuView.bank.schema), current: null, flow: true }
     if (t.kind === 'schema') {
       return {
         title: `Organizar schema ${t.schema}`,
@@ -442,8 +453,8 @@ export default function Diagram({
   const empty =
     banks.length === 0
       ? 'Nenhum banco visível: clique no olho de uma aba'
-      : banks.every((b) => b.schema.tables.length === 0)
-        ? 'Escreva um CREATE TABLE no editor'
+      : banks.every((b) => !hasContent(b.schema))
+        ? 'Escreva um CREATE TABLE (ou um flowchart Mermaid) no editor'
         : null
 
   return (
@@ -457,7 +468,7 @@ export default function Diagram({
         onPointerCancel={onPointerUp}
         onContextMenu={(e) => {
           // Fundo do canvas: organizar todos os bancos (se algum tem tabelas).
-          if (views.some((v) => v.bank.schema.tables.length > 0)) openMenu(e, { kind: 'canvas' })
+          if (views.some((v) => hasContent(v.bank.schema))) openMenu(e, { kind: 'canvas' })
           else e.preventDefault()
         }}
       >
@@ -476,7 +487,20 @@ export default function Diagram({
         <rect width="100%" height="100%" fill="url(#grid)" />
 
         <g ref={contentRef} transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
-          {views.map((v) => (
+          {views.map((v) =>
+            v.bank.schema.kind === 'flow' ? (
+              <FlowBank
+                key={v.bank.id}
+                view={v}
+                framed={views.length > 1}
+                pinned={!!v.bank.pinned && !exporting}
+                selected={v.bank.id === activeId}
+                focused={focus?.bankId === v.bank.id ? focus.table : null}
+                found={current?.bankId === v.bank.id ? current.table : null}
+                onPointerDown={(e, target) => onPointerDown(e, v, target)}
+                onContextMenu={(e) => openMenu(e, { kind: 'bank', bankId: v.bank.id })}
+              />
+            ) : (
             <Bank
               key={v.bank.id}
               view={v}
@@ -496,7 +520,8 @@ export default function Diagram({
               onShowTip={showTip}
               onHideTip={hideTip}
             />
-          ))}
+            ),
+          )}
         </g>
 
         {empty && (
@@ -554,7 +579,21 @@ export default function Diagram({
           <div className="context-title" role="presentation">
             {organizeMenu.title}
           </div>
-          {MODES.filter((m) => !(menu.target.kind === 'schema' && m === 'schema')).map((m) => (
+          {organizeMenu.flow && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!organizeMenu.enabled}
+              onClick={() => {
+                onOrganize(menu.target, 'relations')
+                setMenu(null)
+              }}
+            >
+              <span className="context-check" aria-hidden="true" />
+              Layout automático
+            </button>
+          )}
+          {!organizeMenu.flow && MODES.filter((m) => !(menu.target.kind === 'schema' && m === 'schema')).map((m) => (
             <button
               key={m}
               type="button"
@@ -590,7 +629,7 @@ export default function Diagram({
               Centralizar banco
             </button>
           )}
-          {menuView && (
+          {menuView && !menuFlow && (
             <button
               type="button"
               role="menuitem"
